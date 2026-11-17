@@ -450,7 +450,8 @@ export const STORE_SOURCES: StoreSource[] = [
   },
   {
     // US insurance auto auctions: damaged and repairable cars, much of what is shipped to
-    // Ghana. Cars.com is not a source: it refuses automated requests (Cloudflare, 403).
+    // Ghana. Cars.com (Cloudflare, 403), Copart (Incapsula), Autotrader
+    // (Akamai captcha) and CarGurus (406) refuse automated requests and are not sources.
     id: 'iaai',
     name: 'IAAI',
     searchPage: (q) => `https://www.iaai.com/Search?Keyword=${enc(q)}`,
