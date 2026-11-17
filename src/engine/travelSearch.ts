@@ -3,6 +3,7 @@ import { Trip } from './tripParser';
 import { faresFor, unpublishedFor } from './ghanaTransport';
 import { toUSD } from './currency';
 import { HUNU_API_URL, communityEnabled } from './communityPrices';
+import { rentalLinkRows, searchRentals } from './rentalSearch';
 
 /**
  * Fares for a trip, as ranked rows:
@@ -45,10 +46,12 @@ export interface TravelResult {
 
 const CATEGORY = 'Student Flights & Travel' as const;
 
-function baseRow(id: string, name: string, fare: TripFare, priceGHS: number | undefined, url: string, buyer: GeoLocation): VendorService {
+export function baseRow(id: string, name: string, fare: TripFare, priceGHS: number | undefined, url: string, buyer: GeoLocation): VendorService {
   const usd = priceGHS !== undefined ? toUSD(priceGHS, 'GHS') : undefined;
   const label = priceGHS !== undefined ? `GH₵ ${Math.round(priceGHS).toLocaleString('en-US')}` : 'Fare not published';
-  const priceWord = { seen: 'seen', published: 'published fare', from: 'lowest advertised', unknown: '' }[fare.priceKind];
+  const priceWord = fare.mode === 'car'
+    ? { seen: 'seen', published: 'published rate', from: 'advertised', unknown: '' }[fare.priceKind]
+    : { seen: 'seen', published: 'published fare', from: 'lowest advertised', unknown: '' }[fare.priceKind];
   return {
     id,
     name,
@@ -81,7 +84,7 @@ function baseRow(id: string, name: string, fare: TripFare, priceGHS: number | un
     locationKnown: false,
     // Fares were looked up for this exact route: they are relevant by construction.
     relevanceHint: 0.9,
-    matchBasis: `Fare for ${fare.from} → ${fare.to}`,
+    matchBasis: fare.mode === 'car' ? `Car hire in ${fare.to}` : `Fare for ${fare.from} → ${fare.to}`,
     trip: fare
   };
 }
@@ -95,6 +98,8 @@ export function tripFeatures(f: TripFare): string[] {
   if (f.priceKind === 'seen') out.push(`Price seen ${f.checkedOn || 'recently'}: check it before paying`);
   if (f.priceKind === 'published' && f.checkedOn) out.push(`Fare list from ${f.checkedOn}`);
   if (f.passengers > 1) out.push(`Total for ${f.passengers} passengers`);
+  if (f.mode === 'car' && f.perDay) out.push(f.days ? `Advertised per day: shown for ${f.days} day${f.days > 1 ? 's' : ''}` : 'Advertised per day');
+  if (f.mode === 'car' && f.priceKind === 'from') out.push("The advertiser's own price: agree it, the deposit and fuel before you pay");
   return out;
 }
 
@@ -104,7 +109,7 @@ export function ghanaRows(trip: Trip, buyer: GeoLocation): VendorService[] {
   const rows: VendorService[] = [];
   const from = trip.from.name;
   const to = trip.to.name;
-  for (const f of faresFor(from, to, trip.mode)) {
+  for (const f of faresFor(from, to, trip.mode === 'car' ? undefined : trip.mode)) {
     const fare: TripFare = {
       mode: f.mode, from, to, operator: f.operator, service: f.service,
       priceKind: f.kind === 'from' ? 'from' : 'published',
@@ -122,7 +127,7 @@ export function ghanaRows(trip: Trip, buyer: GeoLocation): VendorService[] {
       )
     );
   }
-  for (const u of unpublishedFor(from, to, trip.mode)) {
+  for (const u of unpublishedFor(from, to, trip.mode === 'car' ? undefined : trip.mode)) {
     if (rows.some((r) => r.trip?.operator === u.operator)) continue;
     const fare: TripFare = { mode: u.mode, from, to, operator: u.operator, priceKind: 'unknown', note: u.note, passengers: trip.passengers };
     rows.push(baseRow(`trip-${u.operator}-${from}-${to}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'), `${u.operator}: ${from} → ${to}`, fare, undefined, u.bookUrl, buyer));
@@ -150,6 +155,10 @@ export function apiFareToRow(f: ApiFare, trip: Trip, buyer: GeoLocation, index: 
 
 /** Every fare Hunu can find for the trip. Flights need Hunu's API; Ghana fares do not. */
 export async function searchTravel(trip: Trip, buyer: GeoLocation, signal?: AbortSignal): Promise<TravelResult> {
+  if (trip.mode === 'car') {
+    const rentals = await searchRentals(trip, buyer, signal);
+    return { rows: rentals.rows, calendar: [], flightIssue: rentals.issue ? `car hire adverts: ${rentals.issue}` : undefined };
+  }
   const rows = ghanaRows(trip, buyer);
   let calendar: FareCalendarDay[] = [];
   let flightIssue: string | undefined;
@@ -175,6 +184,11 @@ export async function searchTravel(trip: Trip, buyer: GeoLocation, signal?: Abor
       calendar = res.calendar || [];
       if (!res.error && (res.fares || []).length === 0) flightIssue = 'no recent fares for this route and date';
     }
+  }
+  // Arriving somewhere: one link to hire a car there, after the fares.
+  if (trip.mode === 'flight' || (trip.mode !== 'bus' && !trip.to.ghana)) {
+    const hire = rentalLinkRows({ ...trip, mode: 'car', date: trip.date?.length === 10 ? trip.date : undefined, returnDate: trip.returnDate?.length === 10 ? trip.returnDate : undefined }, buyer)[0];
+    if (hire) rows.push({ ...hire, relevanceHint: 0.3 });
   }
   return { rows, calendar, flightIssue };
 }

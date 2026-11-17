@@ -6,7 +6,7 @@ import { StoreReport } from './storeSources';
 import { loadLiveRates } from './currency';
 import { enrichShopifyDelivery, searchCommunityPrices, searchCommunityShops } from './communityPrices';
 import { matchCuratedDeals } from './liveWebDealFinder';
-import { Trip, parseTrip } from './tripParser';
+import { Trip, parseRental, parseTrip } from './tripParser';
 import { FareCalendarDay, searchTravel } from './travelSearch';
 
 export interface SourceReport {
@@ -51,9 +51,9 @@ export async function runTravelSearch(trip: Trip, query: string, profile: Compan
     timed('community', (onIssue) => searchCommunityPrices(query, profile.location, { signal, onIssue, category: 'Student Flights & Travel' }))
   ]);
   const travelReport: SourceReport = { source: 'travel', ok: travel.rows.length > 0, count: travel.rows.length, ms: Date.now() - started };
-  if (travel.flightIssue) travelReport.error = `flights: ${travel.flightIssue}`;
+  if (travel.flightIssue) travelReport.error = trip.mode === 'car' ? travel.flightIssue : `flights: ${travel.flightIssue}`;
   // Airline programmes attach to the airlines' rows by name.
-  const deals = matchCuratedDeals(`${query} flight student travel`).filter((d) => trip.mode !== 'bus');
+  const deals = matchCuratedDeals(`${query} flight student travel`).filter(() => trip.mode !== 'bus' && trip.mode !== 'car');
   return {
     query,
     webVendors: travel.rows,
@@ -188,7 +188,7 @@ export async function runLiveSearch(
   if (stored) return { ...stored, fromCache: true };
 
   const { signal } = options;
-  const trip = parseTrip(trimmed, profile.location);
+  const trip = parseRental(trimmed, profile.location) || parseTrip(trimmed, profile.location);
   if (trip) {
     const result = await runTravelSearch(trip, trimmed, profile, signal);
     if (!signal?.aborted && result.webVendors.length > 0) memory.set(key, { at: Date.now(), result });

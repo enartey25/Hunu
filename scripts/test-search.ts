@@ -6,16 +6,18 @@ import { parseB2BSearchQuery } from '../src/engine/queryParser';
 import { searchAndRankVendors, findDealForVendor } from '../src/engine/searchEngine';
 import { calculateQualityScore, scoreVendor } from '../src/engine/scoring';
 import { SEED_VENDORS } from '../src/engine/vendorDatabase';
-import { CompanyProfile, VendorService } from '../src/engine/types';
+import { CarDetails, CompanyProfile, VendorService } from '../src/engine/types';
 import { parsePrices, pickListingPrice, extractOfferFromHtml, findDiscount, findPromoCode } from '../src/engine/priceParser';
 import { parseBingResultsHtml, classifyPage, buildSearchQueries, pickStoreListings, broaderQueries } from '../src/engine/liveWebScraper';
-import { parseJiji, parseJumia, parseShopifySuggest, parseAliExpress, parseAmazon, parseAdafruit, storesFor, STORE_SOURCES } from '../src/engine/storeSources';
+import { parseIaai, parseJiji, parseJumia, parseShopifySuggest, parseAliExpress, parseAmazon, parseAdafruit, storesFor, STORE_SOURCES } from '../src/engine/storeSources';
 import { storeTypesForQuery } from '../src/engine/liveLocalSearcher';
 import { matchCuratedDeals, getCuratedDeals, LiveWebDeal } from '../src/engine/liveWebDealFinder';
 import { getSimilarProductRecommendations } from '../src/engine/similarRecommendations';
 import { applyRates, formatCurrencyAmount, ratesStatus, toUSD, unitsPerUSD } from '../src/engine/currency';
 import { judgePageDeal, pageDealToVendor, queryFromTitle } from '../src/engine/pageDeal';
-import { parseTrip } from '../src/engine/tripParser';
+import { parseRental, parseTrip } from '../src/engine/tripParser';
+import { annotateCarPrices, carDetails, fitsCarQuery, isPartTitle, parseCarQuery } from '../src/engine/carQuery';
+import { rentalLinkRows } from '../src/engine/rentalSearch';
 import { ghanaRows, apiFareToRow } from '../src/engine/travelSearch';
 
 let passed = 0;
@@ -604,6 +606,70 @@ console.log('[9] Trips');
   const emirates = getCuratedDeals().filter((d) => d.id === 'deal-emirates-student');
   const withDeal = searchAndRankVendors(student, { query: 'accra to london' }, [apiRow], emirates);
   check('the Emirates student baggage offer attaches to an Emirates fare, without changing its price', withDeal[0]?.activeDeal?.title.includes('10 kg') === true && withDeal[0].totalLandedCost === searchAndRankVendors(student, { query: 'accra to london' }, [apiRow]).at(0)!.totalLandedCost, withDeal[0]?.activeDeal);
+}
+
+// ---------------------------------------------------------------------------------
+console.log('[10] Car hire');
+{
+  const accra = { latitude: 5.65, longitude: -0.19 };
+  const today = new Date(2026, 10, 16);
+  const r = (q: string) => parseRental(q, accra, today);
+  const ldn = r('car hire London 12-15 Dec');
+  check('"car hire London 12-15 Dec": London, pick up 12 Dec, 3 days', ldn?.to.name === 'London' && ldn.mode === 'car' && ldn.date === '2026-12-12' && ldn.returnDate === '2026-12-15' && ldn.days === 3, ldn);
+  const ksi = r('rent a car Kumasi friday 4 days');
+  check('"rent a car Kumasi friday 4 days" adds the days to the pick-up', ksi?.to.name === 'Kumasi' && ksi.date === '2026-11-20' && ksi.returnDate === '2026-11-24' && ksi.days === 4, ksi);
+  const here = r('self drive car rental');
+  check('car hire with no place is where the buyer is', here?.to.name === 'Accra' && here.fromAssumed, here);
+  check('a car with a driver is noted', r('car hire with driver tamale')?.withDriver === true);
+  for (const q of ['accra to kumasi', 'toyota corolla 2015', 'laptop in accra', 'bus hire accra to kumasi']) {
+    check(`"${q}" is not car hire`, r(q) === undefined, r(q));
+  }
+  const links = rentalLinkRows(ldn!, student.location);
+  check('London car hire links DiscoverCars and a dated Kayak search', links.some((v) => v.websiteUrl === 'https://www.discovercars.com/united-kingdom/london') && links.some((v) => !!v.websiteUrl?.endsWith('/2026-12-12/2026-12-15')), links.map((v) => v.websiteUrl));
+  check('booking-site rows carry no made-up price', links.every((v) => v.priceKnown === false && v.trip?.priceKind === 'unknown'));
+  const kLinks = rentalLinkRows(ksi!, student.location);
+  check('Kumasi has no DiscoverCars page, so only Kayak is linked', kLinks.length === 1 && kLinks[0].websiteUrl!.includes('kayak'), kLinks.map((v) => v.websiteUrl));
+}
+
+// ---------------------------------------------------------------------------------
+console.log('[11] Cars to buy');
+{
+  const c = parseCarQuery('toyota corolla 2015 automatic');
+  check('"toyota corolla 2015 automatic" is a car search', c?.make === 'Toyota' && c.model === 'Corolla' && c.yearMin === 2015 && c.yearMax === 2015 && c.transmission === 'Automatic', c);
+  check('a model alone names its make', parseCarQuery('used rav4')?.make === 'Toyota');
+  const range = parseCarQuery('honda civic 2012-2016');
+  check('a year range is read', range?.yearMin === 2012 && range.yearMax === 2016, range);
+  check('a budget is read in cedis', parseCarQuery('corolla under 80k')?.maxPrice === 80000, parseCarQuery('corolla under 80k'));
+  for (const q of ['toyota corolla brake pads', 'corolla headlight', 'honda generator 5kva', 'laptop', 'car hire accra', 'iphone 15']) {
+    check(`"${q}" is not a car to buy`, parseCarQuery(q) === undefined, parseCarQuery(q));
+  }
+  check('part adverts are recognised by title', isPartTitle('Toyota Corolla 2010 Side Mirror') && !isPartTitle('Toyota Corolla LE 2015 Silver'));
+  const d = carDetails('Toyota Corolla LE 2007 Red', [{ name: 'Condition', value: 'Foreign Used' }, { name: 'Transmission', value: 'Automatic' }, { name: 'Mileage', value: 85000, unit: 'km' }]);
+  check('an advert gives year (from the title), mileage, gearbox and condition', d?.year === 2007 && d.mileageKm === 85000 && d.transmission === 'Automatic' && d.condition === 'Foreign Used', d);
+  check('a manual car does not fit an automatic search', !fitsCarQuery({ transmission: 'Manual' }, 1, { transmission: 'Automatic' }));
+  check('a CVT counts as automatic', fitsCarQuery({ transmission: 'CVT' }, 1, { transmission: 'Automatic' }));
+  check('a car with no stated year still fits a year search', fitsCarQuery({}, 1, { yearMin: 2015, yearMax: 2015 }));
+  const ads = [100, 110, 120, 130, 60].map((p, i) => ({ title: `Toyota Corolla ${2014 + (i % 2)}`, car: { year: 2014 + (i % 2) } as CarDetails, priceGHS: p * 1000 }));
+  annotateCarPrices(ads);
+  const cheap = ads[4].car.vsMedian;
+  check('a car priced well under similar adverts says by how much', !!cheap && cheap.differenceGHS === -50000 && cheap.label.includes('below'), cheap);
+  const lone = [{ title: 'Toyota Corolla 2015', car: { year: 2015 } as CarDetails, priceGHS: 100000 }];
+  annotateCarPrices(lone);
+  check('with too few similar adverts nothing is claimed', lone[0].car.vsMedian === undefined);
+  const asked = storesFor(parseB2BSearchQuery('toyota corolla 2015'), student.location).map((s) => s.id);
+  check('a car search asks the classifieds and IAAI, nothing else', asked.includes('jiji-gh') && asked.includes('iaai') && asked.every((id) => ['jiji-gh', 'tonaton', 'iaai'].includes(id)), asked);
+  const laptopStores = storesFor(parseB2BSearchQuery('hp laptop'), student.location).map((s) => s.id);
+  check('IAAI is not asked for anything but cars', !laptopStores.includes('iaai'), laptopStores);
+
+  const lot = (id: string, title: string, extra: string) =>
+    `<div class="table-row table-row-border"><h4 class="heading-7"><a href="/VehicleDetail/${id}~US" name="${id}">${title}</a></h4>` +
+    `<span title="Title/Sale Doc: Clear"> Clear</span><span title="Primary Damage: Front End">Front End</span>` +
+    `<span title="Odometer: 100,000 mi">100,000 mi</span><span title="Transmission: Automatic">Automatic</span>` +
+    `<span title="Fuel Type: Gasoline">Gasoline</span><span title="Branch: Houston">Houston</span>` +
+    `<span class="data-list__label">ACV:</span> <span class="data-list__value"> $4,600 USD</span>${extra}</div>`;
+  const iaai = parseIaai(lot('1', '2015 TOYOTA COROLLA LE', '<a href="/VehicleDetail/1~US">Buy Now $2,325 USD</a>') + lot('2', '2016 TOYOTA COROLLA S', ''));
+  check('an IAAI Buy Now lot is priced in USD, with miles in km, damage and title', iaai[0]?.price?.amount === 2325 && iaai[0].price.currency === 'USD' && iaai[0].car?.mileageKm === 160934 && iaai[0].car.damage === 'Front End' && iaai[0].car.titleStatus === 'Clear' && iaai[0].car.year === 2015 && iaai[0].title === '2015 Toyota Corolla Le', iaai[0]);
+  check('an IAAI auction lot has no price, only its ACV marked as an estimate', iaai[1]?.price === undefined && iaai[1].car?.auction?.acvUSD === 4600 && iaai[1].snippet.includes('not a price'), iaai[1]);
 }
 
 console.log(`\n[Hunu Search Tests] ${passed} passed, ${failed} failed.`);

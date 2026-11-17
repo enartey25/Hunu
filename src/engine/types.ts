@@ -147,11 +147,31 @@ export interface VendorService {
 
   // --- A fare for a trip. ---
   trip?: TripFare;
+
+  // --- A car advert. ---
+  car?: CarDetails;
+}
+
+/** What a car advert states about the car. Only what the seller wrote; nothing is guessed. */
+export interface CarDetails {
+  year?: number;
+  mileageKm?: number;
+  transmission?: string;
+  /** "Foreign Used", "Local Used", "Brand New". */
+  condition?: string;
+  fuel?: string;
+  /** Salvage auctions (IAAI): the damage the seller records, and the title document. */
+  damage?: string;
+  titleStatus?: string;
+  /** An auction lot: IAAI's estimate of the car's value before damage (not a price), and where it is. */
+  auction?: { house: string; acvUSD?: number; branch?: string; saleDate?: string };
+  /** Against the median asking price of similar adverts (same model, year within 2). */
+  vsMedian?: { medianGHS: number; differenceGHS: number; compared: number; label: string };
 }
 
 /** One way to make a trip, and how its price is known. */
 export interface TripFare {
-  mode: 'flight' | 'bus';
+  mode: 'flight' | 'bus' | 'car';
   from: string;
   to: string;
   /** Airline or bus company. */
@@ -176,6 +196,9 @@ export interface TripFare {
   sourceUrl?: string;
   note?: string;
   passengers: number;
+  /** Car hire: the advertised price per day, and the days hired. */
+  perDay?: boolean;
+  days?: number;
 }
 
 /** A delivery charge stated by the seller, never estimated by Hunu. */

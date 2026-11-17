@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, BellRing, Plane, Bus, TriangleAlert, X } from 'lucide-react';
+import { Bell, BellRing, Plane, Bus, Car, TriangleAlert, X } from 'lucide-react';
 import { Trip, routeLabel } from '../engine/tripParser';
 import { FareCalendarDay } from '../engine/travelSearch';
 import { FareWatch, canWatch, hasDropped, listWatches, stopWatching, watchQuery, watchTrip } from '../engine/fareWatch';
@@ -35,7 +35,8 @@ export const TripPanel: React.FC<{
   useEffect(() => setWatchState('idle'), [trip.from.name, trip.to.name, trip.date]);
 
   const when = trip.date ? (trip.date.length === 7 ? new Date(`${trip.date}-15`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : dayLabel(trip.date)) : 'any date';
-  const Icon = trip.mode === 'bus' ? Bus : Plane;
+  const Icon = trip.mode === 'bus' ? Bus : trip.mode === 'car' ? Car : Plane;
+  const car = trip.mode === 'car';
 
   const watch = async () => {
     setWatchState('saving');
@@ -50,10 +51,22 @@ export const TripPanel: React.FC<{
         <div className="min-w-0 flex-1">
           <h2 className="font-bold text-[17px] leading-tight">{routeLabel(trip)}</h2>
           <p className="t-mute text-[13px]">
-            {when}
-            {trip.returnDate ? `, back ${dayLabel(trip.returnDate)}` : ', one way'}
-            {trip.passengers > 1 ? ` · ${trip.passengers} passengers` : ''}
-            {trip.fromAssumed ? ` · from ${trip.from.name}, where you are` : ''}
+            {car ? (
+              <>
+                {trip.date ? `Pick up ${dayLabel(trip.date)}` : 'Any dates'}
+                {trip.returnDate ? `, return ${dayLabel(trip.returnDate)}` : ''}
+                {trip.days ? ` · ${trip.days} day${trip.days > 1 ? 's' : ''}` : ''}
+                {trip.withDriver ? ' · with a driver' : ''}
+                {trip.fromAssumed ? ` · in ${trip.to.name}, where you are` : ''}
+              </>
+            ) : (
+              <>
+                {when}
+                {trip.returnDate ? `, back ${dayLabel(trip.returnDate)}` : ', one way'}
+                {trip.passengers > 1 ? ` · ${trip.passengers} passengers` : ''}
+                {trip.fromAssumed ? ` · from ${trip.from.name}, where you are` : ''}
+              </>
+            )}
           </p>
         </div>
         {canWatch(trip) && (

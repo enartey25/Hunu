@@ -7,7 +7,7 @@
 import { CompanyProfile } from './types';
 import type { LiveSearchOptions, LiveSearchResult, SourceReport } from './liveSearch';
 import { runTravelSearch } from './liveSearch';
-import { parseTrip } from './tripParser';
+import { parseRental, parseTrip } from './tripParser';
 import { HUNU_API_URL, communityEnabled, enrichShopifyDelivery, searchCommunityPrices, searchCommunityShops } from './communityPrices';
 import { fetchText } from './net';
 import { loadLiveRates } from './currency';
@@ -20,7 +20,7 @@ export async function remoteSearch(query: string, profile: CompanyProfile, optio
   const loc = profile.location;
   await loadLiveRates();
   // Fares come from Hunu's API and published lists, which the page can read itself.
-  const trip = parseTrip(trimmed, loc);
+  const trip = parseRental(trimmed, loc) || parseTrip(trimmed, loc);
   if (trip) return runTravelSearch(trip, trimmed, profile, signal);
 
   const timed = async <T,>(source: SourceReport['source'], run: (onIssue: (i: string) => void) => Promise<T[]>) => {

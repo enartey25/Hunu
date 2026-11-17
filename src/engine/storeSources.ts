@@ -15,6 +15,8 @@ import { fetchText, mapWithConcurrency } from './net';
 import { htmlToText } from './text';
 import { toUSD } from './currency';
 import { parsePrices, ParsedPrice } from './priceParser';
+import { CarDetails } from './types';
+import { CarQuery, carDetails, fitsCarQuery, isPartTitle, parseCarQuery, annotateCarPrices } from './carQuery';
 
 export interface StoreListing {
   title: string;
@@ -45,6 +47,10 @@ export interface StoreListing {
   rank: number;
   /** Set when picked: a case, charger or other add-on to the product searched for. */
   accessory?: boolean;
+  /** A car advert's year, mileage and gearbox. */
+  car?: CarDetails;
+  /** For car hire adverts: the price is per day ("per day" on the ad). */
+  perDay?: boolean;
 }
 
 type Json = Record<string, any>;
@@ -163,7 +169,65 @@ export function parseJiji(text: string, origin: string, store: string, country: 
       place: ad.region_item_text || ad.region_name,
       condition: typeof condition === 'string' ? condition : undefined,
       seller: jijiSeller(ad),
+      car: ad.category_slug === 'cars' || (ad.attrs as Json[] | undefined)?.some((a) => a?.name === 'Mileage' || a?.name === 'Transmission')
+        ? carDetails(String(ad.title), ad.attrs)
+        : undefined,
+      perDay: /day/i.test(String(ad.price_obj?.period || '')) || undefined,
       snippet: String(ad.short_description || ad.details || '').slice(0, 220),
+      rank: out.length
+    });
+  }
+  return out;
+}
+
+/**
+ * IAAI (Insurance Auto Auctions, US): the search page's lot rows. Each states its title,
+ * odometer, damage, title document, branch and ACV, IAAI's estimate of the car's value.
+ * Only a Buy Now amount is a price; an auction lot has none until it sells, and its
+ * bids need a buyer's login, so it is listed without a price.
+ */
+export function parseIaai(html: string): StoreListing[] {
+  const out: StoreListing[] = [];
+  const decode = (t: string) => htmlToText(t).replace(/\s+/g, ' ').trim();
+  for (const card of html.split('class="table-row table-row-border').slice(1)) {
+    const link = /<h4[^>]*>\s*<a href="(\/VehicleDetail\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/.exec(card);
+    if (!link) continue;
+    const title = decode(link[2]);
+    const field = (label: string) => {
+      const m = new RegExp(`title="${label}:\s*([^"]*)"`).exec(card);
+      return m ? decode(m[1]) || undefined : undefined;
+    };
+    const usd = (text?: string) => {
+      const n = parseFloat(String(text || '').replace(/[^\d.]/g, ''));
+      return n > 0 ? n : undefined;
+    };
+    const miles = usd(field('Odometer'));
+    const buyNow = usd(/>\s*Buy Now\s*\$([\d,]+)\s*USD/.exec(card)?.[1]);
+    const acv = usd(/ACV:\s*<\/span>[\s\S]{0,200}?\$([\d,]+)/.exec(card)?.[1] || field('ACV'));
+    const branch = field('Branch');
+    const damage = [field('Primary Damage'), field('Secondary Damage')].filter(Boolean).join(', ') || undefined;
+    const car: CarDetails = {
+      ...carDetails(title, []),
+      mileageKm: miles ? Math.round(miles * 1.609344) : undefined,
+      transmission: field('Transmission'),
+      fuel: field('Fuel Type'),
+      damage,
+      titleStatus: field('Title/Sale Doc'),
+      auction: { house: 'IAAI', acvUSD: acv, branch }
+    };
+    out.push({
+      title: title.replace(/\b([A-Z])([A-Z]+)\b/g, (_, a, b) => a + b.toLowerCase()),
+      url: `https://www.iaai.com${link[1]}`,
+      domain: 'iaai.com',
+      store: 'IAAI',
+      country: 'United States',
+      price: buyNow ? makePrice(buyNow, 'USD') : undefined,
+      place: branch ? `${branch}, US` : undefined,
+      condition: damage ? `Salvage auction: ${damage}` : 'Salvage auction',
+      car,
+      snippet: [buyNow ? 'Buy Now price' : 'Auction lot: no price until it sells', acv ? `ACV $${acv.toLocaleString('en-US')} (IAAI's estimate, not a price)` : '', car.titleStatus ? `Title: ${car.titleStatus}` : '']
+        .filter(Boolean)
+        .join('. '),
       rank: out.length
     });
   }
@@ -321,6 +385,14 @@ export interface StoreSource {
   /** The request that returns listings. */
   endpoint: (query: string) => string;
   parse: (text: string) => StoreListing[];
+  /** The store's search in its cars category, for a car to buy. Stores without one are not asked for cars. */
+  carEndpoint?: (query: string) => string;
+  /** True when the car endpoint has no category filter, so part adverts are dropped by title. */
+  carByTitle?: boolean;
+  /** Only asked for cars (an auto auction). */
+  carOnly?: boolean;
+  /** How long to wait for this store, when not the usual. */
+  timeoutMs?: number;
   /** Set for a national store: it is only asked when the buyer is in that country. */
   country?: string;
   /** Maker stores are only asked about electronics and lab parts. */
@@ -362,7 +434,8 @@ export const STORE_SOURCES: StoreSource[] = [
     country: 'Ghana',
     searchPage: (q) => `https://jiji.com.gh/search?query=${enc(q)}`,
     endpoint: (q) => `https://jiji.com.gh/api_web/v1/listing?query=${enc(q)}&page=1`,
-    parse: (text) => parseJiji(text, 'https://jiji.com.gh', 'Jiji Ghana', 'Ghana', 'GHS')
+    parse: (text) => parseJiji(text, 'https://jiji.com.gh', 'Jiji Ghana', 'Ghana', 'GHS'),
+    carEndpoint: (q) => `https://jiji.com.gh/api_web/v1/listing?slug=cars&query=${enc(q)}&page=1`
   },
   {
     id: 'tonaton',
@@ -370,7 +443,24 @@ export const STORE_SOURCES: StoreSource[] = [
     country: 'Ghana',
     searchPage: (q) => `https://tonaton.com/search?query=${enc(q)}`,
     endpoint: (q) => `https://tonaton.com/api_web/v1/listing?query=${enc(q)}&page=1`,
-    parse: (text) => parseJiji(text, 'https://tonaton.com', 'Tonaton', 'Ghana', 'GHS')
+    parse: (text) => parseJiji(text, 'https://tonaton.com', 'Tonaton', 'Ghana', 'GHS'),
+    // Tonaton's search takes no category: part adverts are dropped by their titles.
+    carEndpoint: (q) => `https://tonaton.com/api_web/v1/listing?query=${enc(q)}&page=1`,
+    carByTitle: true
+  },
+  {
+    // US insurance auto auctions: damaged and repairable cars, much of what is shipped to
+    // Ghana. Cars.com is not a source: it refuses automated requests (Cloudflare, 403).
+    id: 'iaai',
+    name: 'IAAI',
+    searchPage: (q) => `https://www.iaai.com/Search?Keyword=${enc(q)}`,
+    endpoint: (q) => `https://www.iaai.com/Search?Keyword=${enc(q)}`,
+    carEndpoint: (q) => `https://www.iaai.com/Search?Keyword=${enc(q)}`,
+    parse: parseIaai,
+    carOnly: true,
+    slow: true,
+    // Its results page runs to 2 MB.
+    timeoutMs: 15000
   },
   jumia('jumia-gh', 'Jumia Ghana', 'https://www.jumia.com.gh', 'Ghana', 'GHS'),
   shopify('compughana', 'CompuGhana', 'https://compughana.com', 'GHS', { country: 'Ghana' }),
@@ -427,8 +517,11 @@ function countryFromCoordinates(location: GeoLocation): string {
 export function storesFor(parsed: ParsedIntent, location: GeoLocation): StoreSource[] {
   const country = (location.country || '').trim().toLowerCase() || countryFromCoordinates(location);
   const maker = parsed.category === 'Lab Components & Hardware' || MAKER_WORDS.test(parsed.coreQuery);
+  const car = !!parseCarQuery(parsed.coreQuery);
   return STORE_SOURCES.filter((s) => {
     if (s.country && s.country.toLowerCase() !== country) return false;
+    if (car) return !!s.carEndpoint;
+    if (s.carOnly) return false;
     if (s.makerOnly && !maker) return false;
     return true;
   });
@@ -457,13 +550,15 @@ export async function searchStores(
   /** The words to search for, when not the buyer's own: a shortened form of a long query. */
   queryOverride?: string
 ): Promise<StoreSearchResult> {
-  const query = queryOverride || parsed.coreQuery;
+  const car = parseCarQuery(parsed.coreQuery);
+  // The classifieds match ad titles: search the make and model, then filter on the rest.
+  const query = car && !queryOverride ? carSearchWords(car) || parsed.coreQuery : queryOverride || parsed.coreQuery;
   const sources = storesFor(parsed, location);
   const listings: StoreListing[] = [];
   const stores = await mapWithConcurrency(sources, 8, async (source): Promise<StoreReport> => {
     const report: StoreReport = { id: source.id, name: source.name, searchUrl: source.searchPage(query), ok: false, count: 0 };
-    const res = await fetchText(source.endpoint(query), {
-      timeoutMs: source.slow ? 9000 : 6500,
+    const res = await fetchText(car && source.carEndpoint ? source.carEndpoint(query) : source.endpoint(query), {
+      timeoutMs: source.timeoutMs ?? (source.slow ? 9000 : 6500),
       signal,
       maxChars: 2_500_000,
       // Result pages run to a megabyte; the finished search is cached instead.
@@ -475,7 +570,8 @@ export async function searchStores(
       return report;
     }
     try {
-      const found = source.parse(res.text);
+      let found = source.parse(res.text);
+      if (car) found = found.filter((l) => !(source.carByTitle && isPartTitle(l.title)) && carFits(l, car, parsed.maxPriceUSD));
       report.ok = true;
       report.count = found.length;
       listings.push(...found);
@@ -484,5 +580,25 @@ export async function searchStores(
     }
     return report;
   });
+  if (car) {
+    const priced = listings.map((l) => ({ title: l.title, car: l.car, priceGHS: l.price?.currency === 'GHS' ? l.price.amount : undefined }));
+    annotateCarPrices(priced);
+    priced.forEach((p, i) => (listings[i].car = p.car));
+  }
   return { listings, stores };
+}
+
+/** "toyota corolla": what a classifieds search should be given for a car. */
+export function carSearchWords(car: CarQuery): string {
+  const make = car.make?.toLowerCase().replace('mercedes-benz', 'mercedes benz') || '';
+  const model = car.model?.toLowerCase() || '';
+  // A single year goes in the words: titles carry it ("Toyota Corolla LE 2015"), and the
+  // first page of a make and model search may hold no car from that year.
+  const year = car.yearMin && car.yearMin === car.yearMax ? ` ${car.yearMin}` : '';
+  return `${make} ${model}${year}`.trim();
+}
+
+function carFits(l: StoreListing, car: CarQuery, maxPriceUSD?: number): boolean {
+  if (maxPriceUSD && l.price && l.price.amountUSD > maxPriceUSD) return false;
+  return fitsCarQuery(l.car, l.price?.currency === 'GHS' ? l.price.amount : undefined, car);
 }

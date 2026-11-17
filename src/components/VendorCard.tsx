@@ -7,7 +7,7 @@ import { deliveredText, deliveryCharge, deliveryNote, itemCostUSD } from '../eng
 import { sellerKey } from '../engine/trust';
 import { withAffiliate } from '../engine/affiliate';
 import { TrustBadge, TrustDetails } from './TrustBadge';
-import { SupportedCurrency, formatCurrencyAmount } from '../engine/currency';
+import { SupportedCurrency, formatCurrencyAmount, toUSD } from '../engine/currency';
 import { resolveOrderDestination, resolveDealSearchUrl } from '../engine/urlResolver';
 import { getSimilarProductRecommendations } from '../engine/similarRecommendations';
 import { SEED_VENDORS } from '../engine/vendorDatabase';
@@ -134,8 +134,8 @@ export const VendorCard: React.FC<VendorCardProps> = ({
   // The delivered total is one figure only when delivery is known exactly.
   const trip = vendor.trip;
   const priceText = trip && !isPriceStated
-    ? 'Fare not published'
-    : trip?.priceKind === 'from'
+    ? trip.mode === 'car' ? 'Compare on site' : 'Fare not published'
+    : trip?.priceKind === 'from' && trip.mode !== 'car'
     ? `from ${deliveredText(result, currency)}`
     : isPriceStated
     ? deliveredText(result, currency)
@@ -145,8 +145,14 @@ export const VendorCard: React.FC<VendorCardProps> = ({
 
   // A fare says how its price is known, not how it is delivered.
   const priceNote = trip
-    ? { seen: `seen ${trip.checkedOn || 'recently'}`, published: 'published fare', from: 'lowest advertised', unknown: 'check with them' }[trip.priceKind] +
-      (trip.passengers > 1 && isPriceStated ? `, ${trip.passengers} people` : '')
+    ? trip.mode === 'car'
+      ? trip.priceKind === 'unknown'
+        ? 'prices on the site'
+        : trip.perDay
+        ? trip.days ? `advertised per day, ${trip.days} day${trip.days > 1 ? 's' : ''}` : 'advertised per day'
+        : 'advertised, ask if per day'
+      : { seen: `seen ${trip.checkedOn || 'recently'}`, published: 'published fare', from: 'lowest advertised', unknown: 'check with them' }[trip.priceKind] +
+        (trip.passengers > 1 && isPriceStated ? `, ${trip.passengers} people` : '')
     : isPriceStated
     ? deliveryNote(result, currency)
     : hasDirectWebsite
@@ -167,10 +173,16 @@ export const VendorCard: React.FC<VendorCardProps> = ({
         trip.departAt ? new Date(trip.departAt).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : trip.service,
         trip.stops === undefined ? undefined : trip.stops === 0 ? 'non-stop' : `${trip.stops} stop${trip.stops > 1 ? 's' : ''}`,
         trip.durationMin ? `${Math.floor(trip.durationMin / 60)}h ${trip.durationMin % 60}m` : undefined
-      ].filter(Boolean).join(' · ') || (trip.mode === 'bus' ? 'Bus' : 'Flight')
+      ].filter(Boolean).join(' · ') || (trip.mode === 'bus' ? 'Bus' : trip.mode === 'car' ? 'Car hire' : 'Flight')
+    : undefined;
+  // A car advert: year, mileage and gearbox where the distance would be.
+  const carText = vendor.car
+    ? [vendor.car.year, vendor.car.mileageKm ? `${Math.round(vendor.car.mileageKm / 1000).toLocaleString()}k km` : 'mileage not stated', vendor.car.transmission]
+        .filter(Boolean)
+        .join(' · ')
     : undefined;
   const distanceText =
-    tripText ?? (breakdown.distanceKm !== undefined ? `${breakdown.distanceKm.toLocaleString()} km` : 'Online');
+    tripText ?? carText ?? (breakdown.distanceKm !== undefined ? `${breakdown.distanceKm.toLocaleString()} km` : 'Online');
 
   const orderDest = resolveOrderDestination(vendor, searchQuery);
   const goLabel = orderDest.hasWebsite ? 'Go to offer' : 'Find the store';
@@ -229,6 +241,15 @@ export const VendorCard: React.FC<VendorCardProps> = ({
               <dd className="fig text-lg leading-tight">{priceText}</dd>
               <dt className="t-mute text-xs">{priceNote}</dt>
               {markdown && <dd className="t-mute text-xs mt-0.5">{markdown}</dd>}
+              {vendor.car?.vsMedian && Math.abs(vendor.car.vsMedian.differenceGHS) / vendor.car.vsMedian.medianGHS >= 0.05 && (
+                <dd className="t-mute text-xs mt-0.5" title={vendor.car.vsMedian.label}>
+                  {vendor.car.vsMedian.differenceGHS < 0 ? (
+                    <span className="tag-sign">{formatCurrencyAmount(toUSD(-vendor.car.vsMedian.differenceGHS, 'GHS') ?? 0, currency)} below usual</span>
+                  ) : (
+                    `${formatCurrencyAmount(toUSD(vendor.car.vsMedian.differenceGHS, 'GHS') ?? 0, currency)} above usual`
+                  )}
+                </dd>
+              )}
             </div>
             <div className="border-t b-rule pt-1.5">
               <dd className="fig text-lg leading-tight">{distanceText}</dd>

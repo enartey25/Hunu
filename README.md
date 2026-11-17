@@ -55,6 +55,12 @@ Everything runs in the extension; there is no server. The engine lives in `src/e
 3. **Score relevance** (`relevance.ts`): field-weighted match per query word (name counts most), with prefix, typo and related-concept matching. Model numbers weigh extra; accessories ("case for Arduino Uno") are demoted.
 4. **Rank** (`searchEngine.ts`, `scoring.ts`).
 
+### Flights, car hire and cars
+
+- **Flights** ("Accra to London 12 Dec"): prices Aviasales travellers saw recently, from Hunu's API (`server/src/travel.ts`). Set `TRAVELPAYOUTS_TOKEN` and `TRAVELPAYOUTS_MARKER` in `.env.local` and redeploy; without them, trip searches show the published Ghana bus and domestic fares only.
+- **Car hire** ("car hire Kumasi 12-15 Dec", "rent a car London friday 4 days"): read by `parseRental` (`tripParser.ts`), searched by `rentalSearch.ts`. In Ghana, Jiji and Tonaton rental adverts appear at the advertiser's own price (multiplied by the days when the ad says per day). Everywhere, DiscoverCars (only for the cities whose pages were checked to open) and a dated Kayak search are linked, with no price, because neither publishes one Hunu may read. To earn on DiscoverCars, add a `discovercars.com` rule to `HUNU_AFFILIATES`. Flight searches abroad add one car hire link under the fares.
+- **Cars to buy** ("toyota corolla 2015 automatic", "rav4 under 150k"): read by `carQuery.ts`. Only Jiji (its cars category, so parts drop out), Tonaton (parts dropped by title) and IAAI are asked. IAAI is a US salvage auction: a lot is priced only when it has a Buy Now amount; otherwise it shows its ACV, marked as IAAI's estimate and not a price, with the recorded damage, title document and branch. Cars.com is not a source: it refuses automated requests (Cloudflare, HTTP 403). Results are filtered on year, budget and gearbox, and show year, mileage and gearbox. A car is compared with the median asking price of similar adverts (same model, year within two) when at least four are priced.
+
 ### Exchange rates
 
 Prices are converted with the day's rates from [open.er-api.com](https://open.er-api.com/v6/latest/USD) (free, no key, updated daily). They are fetched at most twice a day and kept in extension storage, so the popup, side panel and page script agree. If the rates cannot be fetched, the last stored ones are used, then the reference rates in `currency.ts`.

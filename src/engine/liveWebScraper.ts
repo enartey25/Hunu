@@ -13,6 +13,7 @@ import {
 } from './priceParser';
 import { countryTld } from './scoring';
 import { searchStores, StoreListing, StoreReport } from './storeSources';
+import { carFeatures, parseCarQuery } from './carQuery';
 import { accessoryQuery, markAccessories } from './accessories';
 
 export interface WebSearchHit {
@@ -300,6 +301,7 @@ function listingToVendor(
   if (l.price) features.push(`Price read from ${l.store}'s own listing`);
   if (l.place) features.push(`Seller in ${l.place}`);
   if (l.condition) features.push(`Condition: ${l.condition}`);
+  if (l.car) features.push(...carFeatures(l.car));
   if (l.availability === 'in_stock') features.push('Listed as in stock');
   if (l.availability === 'out_of_stock') features.push('Listed as out of stock');
   if (l.brand) features.push(`Brand: ${l.brand}`);
@@ -353,6 +355,7 @@ function listingToVendor(
     discountPercent: l.discountPercent,
     seller: l.seller,
     delivery: l.delivery,
+    car: l.car,
     // A similar item would otherwise be dropped for not matching every word of a long search.
     ...(similarTo ? { relevanceHint: 0.5, matchBasis: `Similar item, found by searching “${similarTo}”` } : {})
   };
@@ -462,7 +465,11 @@ export async function scrapeLiveWebDeals(
     if (!parsed.intents.includes('service')) {
       const { listings, stores } = await searchStores(parsed, userLocation, options.signal);
       options.onStores?.(stores);
-      fromStores = pickStoreListings(listings, parsed.tokens, maxResults);
+      // Car adverts were asked for in the cars category and filtered on year, price and
+      // gearbox; their titles rarely repeat every word searched ("automatic", "2015").
+      fromStores = parseCarQuery(parsed.coreQuery)
+        ? [...listings].sort((a, b) => a.rank - b.rank).slice(0, maxResults)
+        : pickStoreListings(listings, parsed.tokens, maxResults);
       const failed = stores.filter((s) => !s.ok);
       if (stores.length > 0 && failed.length === stores.length) {
         options.onIssue?.('None of the stores answered');

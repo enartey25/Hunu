@@ -14,8 +14,12 @@ export interface Trip {
   date?: string;
   returnDate?: string;
   passengers: number;
-  /** What the buyer asked for; undefined means either. */
-  mode?: 'flight' | 'bus';
+  /** What the buyer asked for; undefined means either. 'car' is car hire at `to`. */
+  mode?: 'flight' | 'bus' | 'car';
+  /** Car hire: days between pick-up and drop-off, when both were said. */
+  days?: number;
+  /** Car hire with a driver rather than self drive. */
+  withDriver?: boolean;
 }
 
 const FLIGHT_WORDS = new Set(['flight', 'flights', 'fly', 'flying', 'plane', 'airfare', 'airfares', 'airline', 'airlines', 'air']);
@@ -153,7 +157,50 @@ export function parseTrip(query: string, home: { latitude: number; longitude: nu
   };
 }
 
-/** "Accra → Kumasi", for headings and alerts. */
-export function routeLabel(trip: Pick<Trip, 'from' | 'to'>): string {
+/** "Accra → Kumasi", or "Car hire in Kumasi", for headings and alerts. */
+export function routeLabel(trip: Pick<Trip, 'from' | 'to'> & { mode?: Trip['mode'] }): string {
+  if (trip.mode === 'car') return `Car hire in ${trip.to.name}`;
   return `${trip.from.name} → ${trip.to.name}`;
+}
+
+const RENTAL = /\b(car hire|hire a car|hire car|rent a car|rent-a-car|rental car|car rental|car rentals|cars? for rent|self drive|self-drive|rent car|hire)\b/;
+
+/**
+ * Reads a search as car hire: "car hire London 12-15 Dec", "rent a car Kumasi friday",
+ * "car rental accra airport", "self drive tamale 3 days". The place is where the car
+ * is picked up; without one, it is where the buyer is.
+ */
+export function parseRental(query: string, home: { latitude: number; longitude: number }, today = new Date()): Trip | undefined {
+  const text = query.toLowerCase().replace(/[^a-z0-9/\s-]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!RENTAL.test(text)) return undefined;
+  // "12-15 dec" is a pick-up and a drop-off day.
+  const spread = text.replace(/\b(\d{1,2})\s*-\s*(\d{1,2})\s+([a-z]{3,})/, '$1 $3 $2 $3');
+  const words = spread.split(' ').filter(Boolean);
+  let place: TravelPlace | undefined;
+  for (let i = 0; i < words.length && !place; i++) place = placeAt(words, i)?.place;
+  // A bus or a flight between two places is not car hire, even with "hire" in it.
+  const placeCount = words.reduce((n, _, i) => n + (placeAt(words, i) ? 1 : 0), 0);
+  if (placeCount > 1 && !/\b(car|self drive|self-drive)\b/.test(text)) return undefined;
+  const at = place || nearestPlace(home.latitude, home.longitude);
+  const dates = findDates(words, today).filter((d) => d.value.length === 10);
+  const pickUp = dates[0]?.value;
+  let dropOff = dates[1]?.value;
+  const daysSaid = /\b(\d{1,2})\s*days?\b/.exec(text);
+  if (pickUp && !dropOff && daysSaid) {
+    const d = new Date(`${pickUp}T12:00:00`);
+    d.setDate(d.getDate() + +daysSaid[1]);
+    dropOff = d.toISOString().slice(0, 10);
+  }
+  const days = pickUp && dropOff ? Math.max(1, Math.round((Date.parse(dropOff) - Date.parse(pickUp)) / 864e5)) : daysSaid ? +daysSaid[1] : undefined;
+  return {
+    from: at,
+    to: at,
+    fromAssumed: !place,
+    date: pickUp,
+    returnDate: dropOff,
+    passengers: 1,
+    mode: 'car',
+    days,
+    withDriver: /\bwith (a )?driver\b|\bchauffeur\b/.test(text) || undefined
+  };
 }
