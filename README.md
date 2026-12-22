@@ -1,61 +1,91 @@
-<!-- readme-art:start -->
-<div align="center">
+<p>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/Hero%20Dark.svg"><img src="assets/readme/Hero%20Light.svg" width="100%" align="top" alt="Hunu. Your wallet called. It said Hunu. Checks the price in front of you against 23 stores, near and far."></picture><a href="#install"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/Install%20Dark.svg"><img src="assets/readme/Install%20Light.svg" width="25%" align="top" alt="Install"></picture></a><a href="#how-it-ranks"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/Ranking%20Dark.svg"><img src="assets/readme/Ranking%20Light.svg" width="25%" align="top" alt="How it ranks"></picture></a><a href="#stores"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/Stores%20Dark.svg"><img src="assets/readme/Stores%20Light.svg" width="25%" align="top" alt="Stores"></picture></a><a href="#develop"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/Develop%20Dark.svg"><img src="assets/readme/Develop%20Light.svg" width="25%" align="top" alt="Develop"></picture></a>
+</p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.svg">
-  <img src="assets/readme/hero-light.svg" width="100%" alt="Hunu: One search, many shops: compares offers across Jumia, Jiji, AliExpress, Amazon and nearby stores, then ranks the real deals.">
-</picture>
+Hunu finds the best deal on the product in front of you. Type its name and the price on the tag, and Hunu asks stores in Ghana and abroad, then puts their prices beside yours. It runs as a Chrome extension and as a website.
 
-<img src="https://img.shields.io/badge/status-building-f2b705?style=for-the-badge&labelColor=0e1a12" alt="status: building"> <img src="https://img.shields.io/badge/platform-Manifest%20V3-f2b705?style=for-the-badge&labelColor=0e1a12" alt="platform: Manifest V3"> <img src="https://img.shields.io/badge/maps-OpenStreetMap-f2b705?style=for-the-badge&labelColor=0e1a12" alt="maps: OpenStreetMap">
+<details>
+<summary><b>Click the price tag</b><br><picture><img src="assets/readme/Price%20Tag.svg" width="100%" alt="Ugly price. A glass price tag hanging on a yellow phone says GH₵2,600. Click it to Hunu it."></picture></summary>
+<br>
 
-</div>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/Reveal%20Dark.svg"><img src="assets/readme/Reveal%20Light.svg" width="100%" alt="The grass is greener on the other tab. This shop GH₵2,600. Tonaton about GH₵1,927 delivered, check the seller first. Amazon UAE GH₵1,967 plus delivery, GH₵633 less before delivery. noon UAE GH₵2,033 plus delivery."></picture>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/stats-dark.svg">
-  <img src="assets/readme/stats-light.svg" width="100%" alt="6+ shops searched at once; MV3 Chrome extension manifest; 0 servers needed to search">
-</picture>
+Prices for a Samsung Galaxy A16 128GB, read by Hunu on 22 December 2026. The tag price is an example.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/flow-dark.svg">
-  <img src="assets/readme/flow-light.svg" width="100%" alt="How it works: Parse → Fetch → Normalise → Rank → Show">
-</picture>
+</details>
 
-<p align="center"><img src="https://skillicons.dev/icons?i=ts,vite,nodejs,postgres&theme=dark" alt="Built with: ts, vite, nodejs, postgres"></p>
-<!-- readme-art:end -->
+The same search in the extension:
 
-Hunu is an enterprise-grade and academic browser extension (Manifest V3) engineered to source, evaluate, and rank:
-1. **Student Deals & Academic Lab Sourcing**: Verified student flights, campus food savings, academic software packs (GitHub, Notion, JetBrains), and electronic components for lab work (microcontrollers, PCBs, semiconductors via DigiKey, Mouser, JLCPCB, Adafruit).
-2. **B2B & Supply Chain Procurement**: Ocean/air bulk freight, 3PL warehousing, corporate legal, accounting, cloud infrastructure, and HR services.
+<img src="assets/readme/Comparison.png" width="100%" alt="Hunu's comparison: the price from the shop you are in beside three online offers, with delivery, what you pay, the difference and a trust score for each.">
 
----
+It tells you when to be careful. A low-trust seller, or a price at half yours or less, is marked **Check first** and never called the best deal. If a store does not state delivery, Hunu says so.
 
-## 1. Core Architecture & Location Resolution
+## Install
 
-Hunu resolves your **actual physical location** using real-time IP network intelligence and browser GPS:
-- Automatically detects your physical city, region, country, and institution (e.g. `Accra, Ghana • University of Ghana`).
-- Calculates true geodesic distance to providers using the Haversine formula.
-- Physical services (campus dining, local warehousing, lab dispatch) require close proximity, while global cloud and international freight prioritize data compliance and international shipping routes.
+1. Get the code and build it (needs [Node.js](https://nodejs.org)):
+   ```bash
+   git clone https://github.com/enartey25/Hunu.git
+   cd Hunu
+   npm install
+   npm run build
+   ```
+2. Open `chrome://extensions` (`edge://extensions` or `brave://extensions` work too) and turn on **Developer mode**.
+3. Click **Load unpacked** and choose the `dist` folder.
 
----
+## How it ranks
 
-## 2. Multi-Mode Sourcing Tabs
+Every offer gets a Value Score, not just a price. You can change the weights in your profile, and each result explains its place.
 
-1. **Student Deals & Labs**:
-   - **Lab Components & Hardware**: DigiKey Academic (15% discount), Mouser Electronics, JLCPCB ($2 custom PCBs + SMT assembly for capstone projects), Adafruit & SparkFun.
-   - **Student Flights & Travel**: StudentUniverse (up to 30% off commercial flights), Qatar Airways Student Club (20% off + 10kg free baggage allowance), Skyscanner Youth.
-   - **Student Software**: GitHub Student Developer Pack ($200k+ in free tools), Notion Plus 100% free, Figma Professional free, JetBrains All Products.
-   - **Food & Campus Dining**: DoorDash DashPass Student ($4.99/mo + $0 delivery fees), Too Good To Go (70% off local meals and groceries nearby).
-2. **B2B Services & Supply Chain**:
-   - **Supply Chain & Bulk Freight**: Flexport container shipping, air cargo, and customs clearance; ShipBob 3PL warehousing.
-   - **Corporate SaaS**: Rippling unified HR, Pilot CPA tax & bookkeeping, Cloudflare edge infrastructure, Cooley legal counsel.
+| | What counts |
+|---|---|
+| **Price** | What you pay with delivery, against similar offers |
+| **Distance** | How far the seller is from you |
+| **Fit** | Whether it suits a student or a business |
+| **Quality** | Ratings, pulled toward the middle until enough reviews back them |
 
----
+<details>
+<summary><b>The formula</b></summary>
+<br>
 
-## 3. Search and Ranking Engine
+$$\text{Value} = \frac{w_p P + w_l L + w_f F + w_q Q}{w_p + w_l + w_f + w_q} \times (0.4 + 0.6 \cdot \text{relevance})$$
 
-Everything runs in the extension; there is no server. The engine lives in `src/engine/`.
+- **Price ($P$)**: landed cost against the median of the comparable offers found for the same search (needs at least 3). Catalogue sellers fall back to a category benchmark. Continuous, not banded.
+- **Distance ($L$)**: Haversine distance when the seller's location is known. A web shop with no known warehouse claims no distance; it is scored as domestic or foreign from its country domain.
+- **Fit ($F$)**: student perks or business fit, from the profile.
+- **Quality ($Q$)**: the published rating, pulled toward 4.0 until enough reviews back it, plus review volume and certifications.
 
-### How a search runs
+</details>
+
+<details>
+<summary><b>What Hunu never invents</b></summary>
+<br>
+
+- A listing with no readable price is **price unknown**: neutral price score, a 10% rank penalty, never "free", last under "cheapest".
+- A seller with no published rating is **unrated**: neutral quality, no stars shown.
+- A discount read off the open web is shown as **unverified** and never changes a computed price.
+- A price far below every other offer is flagged as probably a different item rather than rewarded.
+- Every result carries `reasons`: the plain-language account of its rank, shown in the card's details.
+
+</details>
+
+## Stores
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/Asked%20At%20Once%20Dark.svg"><img src="assets/readme/Asked%20At%20Once%20Light.svg" width="100%" alt="23 stores, asked at once. A grid of 24 glass tiles; the amber one is the shop you are in."></picture>
+
+A phone search from Ghana asks 23 stores at once. Specialist shops are only asked about what they sell.
+
+| Where | Stores |
+|---|---|
+| **Ghana** | Jiji, Tonaton, Jumia, CompuGhana, Telefonika, Starlite, Electroland, Decathlon, Supply Master, Nallem Clothing |
+| **Europe** | Amazon UK and France, John Lewis, Scan, LDLC, Thomann, IKEA, ASOS, Zalando, Pimoroni, The Pi Hut |
+| **Asia and the Gulf** | AliExpress, Amazon India, UAE and Singapore, noon, DHgate, Rakuten, Daraz |
+| **Americas** | Amazon, Arduino Store, Adafruit, IAAI car auctions |
+
+Buyers in Nigeria and Kenya get their own Jumia. Some stores turn automated requests away at times, Jiji and Jumia Ghana among them. Hunu does not try to get past that: it links to the store's own results instead.
+
+<details>
+<summary><b>How a search runs</b></summary>
+<br>
 
 1. **Understand the query** (`queryParser.ts`). Whole-word matching, so "chromebook" is not an HR search. Extracts the product (`arduino uno r3`), a budget (`under $30`, `below 500 cedis`), a quantity, a place (`near Legon`) and the intent: product, service, deal, supplier, local, alternative.
 2. **Fetch live sources in parallel** (`liveSearch.ts`), each failing independently:
@@ -81,57 +111,76 @@ Everything runs in the extension; there is no server. The engine lives in `src/e
 3. **Score relevance** (`relevance.ts`): field-weighted match per query word (name counts most), with prefix, typo and related-concept matching. Model numbers weigh extra; accessories ("case for Arduino Uno") are demoted.
 4. **Rank** (`searchEngine.ts`, `scoring.ts`).
 
-### Flights, car hire and cars
+</details>
+
+<details>
+<summary><b>Flights, car hire and cars</b></summary>
+<br>
 
 - **Flights** ("Accra to London 12 Dec"): prices Aviasales travellers saw recently, from Hunu's API (`server/src/travel.ts`). Set `TRAVELPAYOUTS_TOKEN` and `TRAVELPAYOUTS_MARKER` in `.env.local` and redeploy; without them, trip searches show the published Ghana bus and domestic fares only.
 - **Car hire** ("car hire Kumasi 12-15 Dec", "rent a car London friday 4 days"): read by `parseRental` (`tripParser.ts`), searched by `rentalSearch.ts`. In Ghana, Jiji and Tonaton rental adverts appear at the advertiser's own price (multiplied by the days when the ad says per day). Everywhere, DiscoverCars (only for the cities whose pages were checked to open) and a dated Kayak search are linked, with no price, because neither publishes one Hunu may read. To earn on DiscoverCars, add a `discovercars.com` rule to `HUNU_AFFILIATES`. Flight searches abroad add one car hire link under the fares.
 - **Cars to buy** ("toyota corolla 2015 automatic", "rav4 under 150k"): read by `carQuery.ts`. Only Jiji (its cars category, so parts drop out), Tonaton (parts dropped by title) and IAAI are asked. IAAI is a US salvage auction: a lot is priced only when it has a Buy Now amount; otherwise it shows its ACV, marked as IAAI's estimate and not a price, with the recorded damage, title document and branch. Cars.com (Cloudflare, HTTP 403), Copart (Incapsula), Autotrader (Akamai captcha) and CarGurus (HTTP 406) refuse automated requests and are not sources. Results are filtered on year, budget and gearbox, and show year, mileage and gearbox. A car is compared with the median asking price of similar adverts (same model, year within two) when at least four are priced.
 
-### Exchange rates
+</details>
+
+<details>
+<summary><b>Exchange rates and discounts</b></summary>
+<br>
 
 Prices are converted with the day's rates from [open.er-api.com](https://open.er-api.com/v6/latest/USD) (free, no key, updated daily). They are fetched at most twice a day and kept in extension storage, so the popup, side panel and page script agree. If the rates cannot be fetched, the last stored ones are used, then the reference rates in `currency.ts`.
 
-### Comparing a store's price
+When a store states a previous price (Jumia's old price, Shopify's "compare at" price, Amazon's struck-through list price), the listing carries it and the card shows it struck through with the percentage off. The ranking always uses the price charged now.
+
+</details>
+
+<details>
+<summary><b>Comparing a store’s price</b></summary>
+<br>
 
 The buyer enters a product and the price on the tag (`StorePriceForm.tsx`; the store's name is optional). Hunu searches for it and puts that price side by side with the cheapest offers at home and abroad (`faceOff.ts`, `PriceFaceOff.tsx`). Only offers for the same model, storage size and variant take part. When a store does not state delivery, the difference is shown before delivery and says so. An offer from a low-trust seller, or at half the buyer's price or less, is marked "Check first" and never called the best deal. A name with no model number ("desk lamp") gets similar items and no recommendation.
 
 Stores that refuse a request (Jiji's Cloudflare check, for one) are listed under the results with a link to their own results page. Hunu does not try to get past such checks.
 
-### Discounts
+</details>
 
-When a store states a previous price (Jumia's old price, Shopify's "compare at" price, Amazon's struck-through list price), the listing carries it and the card shows it struck through with the percentage off. The ranking always uses the price charged now.
-
-### Ranking the page you are on
+<details>
+<summary><b>Ranking the page you are on</b></summary>
+<br>
 
 The always-on content script runs only on search engines and review sites, so on a shop page the reader is injected on demand (`page-extract.ts`, needs the `scripting` permission). If the page cannot be scripted, or the reader finds the product but no price, the extension fetches the page itself and reads the price from its HTML (`readPageDeal.ts`).
 
 "Rank this deal" reads the open page's offer (`pageDealExtractor.ts`): the current price from structured data, Open Graph tags or the visible price, and the previous price from whatever is drawn struck through. The offer is ranked with the store listings for the same product, and a verdict (`pageDeal.ts`) shows its score as a percentage, its place, a one-line judgement and up to three offers that score higher.
 
-### Value Score
+</details>
 
-$$\text{Value} = \frac{w_p P + w_l L + w_f F + w_q Q}{w_p + w_l + w_f + w_q} \times (0.4 + 0.6 \cdot \text{relevance})$$
+<details>
+<summary><b>Your location</b></summary>
+<br>
 
-- **Price ($P$)**: landed cost against the median of the comparable offers found for the same search (needs at least 3). Catalogue sellers fall back to a category benchmark. Continuous, not banded.
-- **Distance ($L$)**: Haversine distance when the seller's location is known. A web shop with no known warehouse claims no distance; it is scored as domestic or foreign from its country domain.
-- **Fit ($F$)**: student perks or business fit, from the profile.
-- **Quality ($Q$)**: the published rating, pulled toward 4.0 until enough reviews back it, plus review volume and certifications.
+Hunu resolves your **actual physical location** using real-time IP network intelligence and browser GPS:
+- Automatically detects your physical city, region, country, and institution (e.g. `Accra, Ghana • University of Ghana`).
+- Calculates true geodesic distance to providers using the Haversine formula.
+- Physical services (campus dining, local warehousing, lab dispatch) require close proximity, while global cloud and international freight prioritize data compliance and international shipping routes.
 
-### What is never invented
+</details>
 
-- A listing with no readable price is **price unknown**: neutral price score, a 10% rank penalty, never "free", last under "cheapest".
-- A seller with no published rating is **unrated**: neutral quality, no stars shown.
-- A discount read off the open web is shown as **unverified** and never changes a computed price.
-- A price far below every other offer is flagged as probably a different item rather than rewarded.
-- Every result carries `reasons`: the plain-language account of its rank, shown in the card's details.
+## Develop
 
-### Tests
+| Command | What it does |
+|---|---|
+| `npm run dev` | Popup and side panel in a browser tab, at `localhost:5173` |
+| `npm run dev:web` | The website, at `localhost:5175` |
+| `npm run build` | The extension, into `dist` |
+| `npm run build:web` | The website, into `dist-web` |
+| `npm test` | Offline tests for parsing, relevance and ranking |
+| `npm run test:live -- "arduino uno r3"` | A real search, with timings for each source |
+| `node scripts/readme.js` | Rebuilds the pictures on this page |
 
-- `npm test`: offline tests for parsing, relevance, ranking and the page parsers.
-- `npm run test:live -- "arduino uno r3"`: runs the real sources and prints the ranking with per-source timings.
+The search engine is in `src/engine` and runs inside the extension. A website cannot ask the stores itself, so it uses the API in [`server`](server/README.md), which also holds shared prices and flight fares.
 
----
-
-## 2. Extension Surfaces
+<details>
+<summary><b>Extension surfaces</b></summary>
+<br>
 
 1. **Popup Window (`popup.html`)**:
    - High-density 440px quick-access window.
@@ -148,40 +197,20 @@ $$\text{Value} = \frac{w_p P + w_l L + w_f F + w_q Q}{w_p + w_l + w_f + w_q} \ti
    - Synchronizes company profile across tabs via `chrome.storage.sync`.
    - Adds right-click context menu: *"Analyze B2B Service Value with Hunu"*.
 
----
+</details>
 
-## 3. Installation Guide (Chrome / Edge / Brave)
+<details>
+<summary><b>Built-in student and business catalogue</b></summary>
+<br>
 
-1. Open your Chromium-based browser and navigate to:
-   - **Chrome**: `chrome://extensions/`
-   - **Brave**: `brave://extensions/`
-   - **Edge**: `edge://extensions/`
-2. Enable **Developer mode** (toggle in the top-right corner).
-3. Click the **Load unpacked** button in the top-left corner.
-4. Select the `dist` directory inside this repository:
-   ```
-   C:\Users\legen\Downloads\Hunu\dist
-   ```
-5. The **Hunu: B2B Value & Proximity Engine** extension icon will now appear in your browser toolbar. Pin it for quick access.
-
----
-
-## 4. Local Development & Build Commands
-
-- **Build Extension**:
-  ```bash
-  npm run build
-  ```
-  Generates production-ready, minified extension bundles in `./dist`.
-- **Development Server (Web Test Harness)**:
-  ```bash
-  npm run dev
-  ```
-  Launches a local Vite preview server at `http://localhost:5173/` allowing you to inspect both the popup and sidepanel layouts in a standard browser tab.
-
----
-
-## 5. Seed Vendor Catalogue
+1. **Student Deals & Labs**:
+   - **Lab Components & Hardware**: DigiKey Academic (15% discount), Mouser Electronics, JLCPCB ($2 custom PCBs + SMT assembly for capstone projects), Adafruit & SparkFun.
+   - **Student Flights & Travel**: StudentUniverse (up to 30% off commercial flights), Qatar Airways Student Club (20% off + 10kg free baggage allowance), Skyscanner Youth.
+   - **Student Software**: GitHub Student Developer Pack ($200k+ in free tools), Notion Plus 100% free, Figma Professional free, JetBrains All Products.
+   - **Food & Campus Dining**: DoorDash DashPass Student ($4.99/mo + $0 delivery fees), Too Good To Go (70% off local meals and groceries nearby).
+2. **B2B Services & Supply Chain**:
+   - **Supply Chain & Bulk Freight**: Flexport container shipping, air cargo, and customs clearance; ShipBob 3PL warehousing.
+   - **Corporate SaaS**: Rippling unified HR, Pilot CPA tax & bookkeeping, Cloudflare edge infrastructure, Cooley legal counsel.
 
 Pre-configured across 8 core B2B categories with realistic commercial pricing, locations, and SLA terms:
 - **Accounting & Tax**: Pilot CPA, Kruze Consulting, Benchmark Regional CPA
@@ -192,3 +221,5 @@ Pre-configured across 8 core B2B categories with realistic commercial pricing, l
 - **Cybersecurity**: Arctic Wolf Managed SOC, Vanta Continuous Compliance
 - **B2B Marketing & Sales**: Cognism Lead Intelligence, Directive Performance Agency
 - **Facilities & Ops**: JLL Corporate Workspace Ops, Regus Commercial Flex Suites
+
+</details>
