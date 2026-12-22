@@ -10,15 +10,21 @@ import { CarDetails, CompanyProfile, VendorService } from '../src/engine/types';
 import { parsePrices, pickListingPrice, extractOfferFromHtml, findDiscount, findPromoCode } from '../src/engine/priceParser';
 import { parseBingResultsHtml, classifyPage, buildSearchQueries, pickStoreListings, broaderQueries } from '../src/engine/liveWebScraper';
 import { parseIaai, parseJiji, parseJumia, parseShopifySuggest, parseAliExpress, parseAmazon, parseAdafruit, storesFor, STORE_SOURCES } from '../src/engine/storeSources';
+import { parseAsos, parseDaraz, parseDhgate, parseElectroland, parseIkea, parseJohnLewis, parseLdlc, parseNoon, parseRakuten, parseScan, parseThomann, parseWooStoreApi, parseZalando } from '../src/engine/worldStores';
+import { productQuoteToVendor } from '../src/engine/quote';
+import { buildFaceOff, namesModel, sameProduct, shopOf } from '../src/engine/faceOff';
 import { storeTypesForQuery } from '../src/engine/liveLocalSearcher';
 import { matchCuratedDeals, getCuratedDeals, LiveWebDeal } from '../src/engine/liveWebDealFinder';
 import { getSimilarProductRecommendations } from '../src/engine/similarRecommendations';
 import { applyRates, formatCurrencyAmount, ratesStatus, toUSD, unitsPerUSD } from '../src/engine/currency';
 import { judgePageDeal, pageDealToVendor, queryFromTitle } from '../src/engine/pageDeal';
-import { parseRental, parseTrip } from '../src/engine/tripParser';
+import { parseRental, parseTrip, tripQuery } from '../src/engine/tripParser';
+import { loadWorldPlaces, suggestPlaces } from '../src/engine/travelPlaces';
+import { liveSearchLink } from '../server/src/travel';
+import { accessoryQuery, markAccessories } from '../src/engine/accessories';
 import { annotateCarPrices, carDetails, fitsCarQuery, isPartTitle, parseCarQuery } from '../src/engine/carQuery';
 import { rentalLinkRows } from '../src/engine/rentalSearch';
-import { ghanaRows, apiFareToRow } from '../src/engine/travelSearch';
+import { ghanaRows, apiFareToRow, fareMatchNote } from '../src/engine/travelSearch';
 
 let passed = 0;
 let failed = 0;
@@ -461,6 +467,89 @@ console.log('[5] Reading prices and pages');
   check('maker stores are asked about lab parts only', forArduino.includes('adafruit') && forArduino.includes('pihut') && !forLaptop.includes('adafruit'), { forArduino, forLaptop });
   check('no store source goes through DuckDuckGo', !STORE_SOURCES.some((x) => /duckduckgo/.test(x.endpoint('x'))));
 
+  // --- Stores in Ghana, Europe and Asia ---
+  const one = (name: string, rows: ReturnType<typeof parseIkea>, title: string, amount: number, currency: string, url: string) =>
+    check(name, rows.length === 1 && rows[0].title === title && rows[0].price?.amount === amount && rows[0].price.currency === currency && rows[0].url === url, rows);
+  const elCard = (price: string) => `<div class="product type-product post-1 instock x"><h2 class="egl-title"><a href="https://electrolandgh.com/product/tv/">Samsung TV</a></h2><span class="egl-price">${price}</span> <div class="egl-cta">`;
+  const cedi = (n: string) => `<bdi><span translate="no">&#x20b5;</span>${n}</bdi>`;
+  one('Electroland: card title, price and link', parseElectroland(elCard(cedi('19,999'))), 'Samsung TV', 19999, 'GHS', 'https://electrolandgh.com/product/tv/');
+  const elSale = parseElectroland(elCard(`<del>${cedi('1,000')}</del><ins>${cedi('800')}</ins>`))[0];
+  check('Electroland: a sale card gives the new price, with the old one as the discount', elSale?.price?.amount === 800 && elSale.discountPercent === 20 && elSale.availability === 'in_stock', elSale);
+  one('WooCommerce: minor units become cedis', parseWooStoreApi(JSON.stringify([{ name: 'Gents Shirt', permalink: 'https://nallemstore.com/product/s/', prices: { price: '60000', regular_price: '60000', currency_code: 'GHS', currency_minor_unit: 2 } }]), 'https://nallemstore.com', 'Nallem'), 'Gents Shirt', 600, 'GHS', 'https://nallemstore.com/product/s/');
+  check('WooCommerce: an error page is no listings', parseWooStoreApi('{"code":"nope"}', 'https://x.com', 'X').length === 0 && parseWooStoreApi('<html>', 'https://x.com', 'X').length === 0);
+  one('IKEA', parseIkea(JSON.stringify({ searchResultPage: { products: { main: { items: [{ product: { name: 'FADO', typeName: 'Table lamp', pipUrl: 'https://www.ikea.com/gb/en/p/fado-1/', salesPrice: { numeral: 19, currencyCode: 'GBP' } } }] } } } })), 'IKEA FADO Table lamp', 19, 'GBP', 'https://www.ikea.com/gb/en/p/fado-1/');
+  one('ASOS', parseAsos(JSON.stringify({ products: [{ name: 'Black jeans', url: 'asos/jeans/prd/1#colourWayId-2', price: { current: { value: 15 }, previous: { value: null }, currency: 'GBP' } }] })), 'Black jeans', 15, 'GBP', 'https://www.asos.com/asos/jeans/prd/1');
+  one('Zalando', parseZalando('<article><a href="https://www.zalando.co.uk/coat-q11.html"></a><h3><span>Marikoo</span><span>Winter coat</span></h3><section><p><span>£1,117.40</span></p></section></article>'), 'Marikoo Winter coat', 1117.4, 'GBP', 'https://www.zalando.co.uk/coat-q11.html');
+  const jlCard = (sponsored: string) => `<article data-testid="product-card-layout"><a href="https://www.johnlewis.com/bose/p1#ad=2"></a><h2 data-testid="product-title"><span> <!-- -->Bose</span><span>QuietComfort</span></h2>${sponsored}<span data-testid="product-card-price-now" role="x">£288.99 – £299.95</span></article>`;
+  one('John Lewis: a price range is its lowest price, and sponsored cards are dropped', parseJohnLewis(jlCard('') + jlCard('<span data-testid="sponsored-product-tag">Sponsored</span>')), 'Bose QuietComfort', 288.99, 'GBP', 'https://www.johnlewis.com/bose/p1');
+  one('Scan', parseScan('<li class="product" data-description="HEDD Headphone" data-manufacturer="HEDD" data-price="1699.00" data-wpid="1"><a href="/products/hedd">x</a>'), 'HEDD Headphone', 1699, 'GBP', 'https://www.scan.co.uk/products/hedd');
+  one('LDLC: "119€95" is 119.95', parseLdlc('<li class="pdt-item" data-id="1"><h3><a href="/en/product/PB1.html">Sennheiser HD 599</a></h3><div class="price"><div class="price">119€<sup>95</sup></div></div></li>'), 'Sennheiser HD 599', 119.95, 'EUR', 'https://www.ldlc.com/en/product/PB1.html');
+  one('Thomann', parseThomann('{"articles":[],"a":{"articles":[{"id":48,"number":"58","relativeLink":"hd_490.htm?type=quickSearch","manufacturer":"Sennheiser","model":"HD-490 PRO","price":{"primary":{"rawPrice":"289.0000","currency":{"key":"GBP"}}}}]}}'), 'Sennheiser HD-490 PRO', 289, 'GBP', 'https://www.thomann.de/gb/hd_490.htm');
+  const dz = parseDaraz(JSON.stringify({ mods: { listItems: [{ name: 'Gaming Headset', itemUrl: '//www.daraz.pk/products/i1.html?x=1', price: '2839', originalPrice: '12000', ratingScore: '4.58', review: '472', inStock: true, sellerName: 'FunBug' }] } }), 'https://www.daraz.pk', 'Daraz Pakistan', 'PKR');
+  one('Daraz', dz, 'Gaming Headset', 2839, 'PKR', 'https://www.daraz.pk/products/i1.html');
+  check('Daraz: rating, discount and seller', dz[0].rating === 4.6 && dz[0].reviewsCount === 472 && dz[0].discountPercent === 76 && dz[0].seller?.name === 'FunBug', dz);
+  one('Rakuten', parseRakuten('<script type="application/ld+json">{"itemListElement":[{"item":{"name":"Anker Q20i","url":"https://item.rakuten.co.jp/anker/a/?scid=s","offers":{"price":5990,"priceCurrency":"JPY"}}}]}</script>'), 'Anker Q20i', 5990, 'JPY', 'https://item.rakuten.co.jp/anker/a/');
+  one('DHgate: paid positions are dropped, a range is its lowest price', parseDhgate(`<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: { data: { totalProducts: [{ isAd: '1', productname: 'Ad', price: 'US $1.00', productDetailUrl: 'https://www.dhgate.com/product/a/1.html' }, { isAd: '0', productname: 'Headset', price: 'US $17.34 - 27.55 ', productDetailUrl: 'https://www.dhgate.com/product/h/2.html' }] } } } })}</script>`), 'Headset', 17.34, 'USD', 'https://www.dhgate.com/product/h/2.html');
+  one('noon: a null sale price means the full price', parseNoon('[$R[1]={offer_code:"a",sku:"N1A",sku_config:"N1A",brand:"Sony",name:"WH-CH720",price:429,sale_price:null,url:"wh-ch720",x:1},$R[2]={offer_code:"b",note:"no price here"}]'), 'Sony WH-CH720', 429, 'AED', 'https://www.noon.com/uae-en/wh-ch720/N1A/p/');
+
+  check('a phone search asks stores at home, in Europe and in Asia, but no fashion shop',
+    ['electroland', 'johnlewis', 'amazon-uk', 'ldlc', 'dhgate', 'noon', 'daraz-pk', 'rakuten'].every((id) => storesFor(parseB2BSearchQuery('samsung galaxy a16'), ghanaLoc).some((x) => x.id === id)) &&
+    !storesFor(parseB2BSearchQuery('samsung galaxy a16'), ghanaLoc).some((x) => ['asos', 'zalando', 'nallem', 'ikea'].includes(x.id)));
+  const forShoes = storesFor(parseB2BSearchQuery('nike running shoes'), ghanaLoc).map((x) => x.id);
+  check('a shoe search asks the fashion shops', ['asos', 'zalando', 'nallem', 'decathlon-gh'].every((id) => forShoes.includes(id)) && !forShoes.includes('scan'), forShoes);
+
+  const crowd = ['A', 'B', 'C', 'D', 'E'].flatMap((store) => [0, 1, 2].map((rank) => ({ title: `Acme Phone ${rank}`, url: `https://${store}.com/${rank}`, domain: `${store}.com`, store, region: store === 'E' ? ('home' as const) : ('asia' as const), price: { amount: 100 + rank, currency: 'USD', amountUSD: 100 + rank, raw: '', index: 0 }, snippet: '', rank })));
+  const fair = pickStoreListings(crowd, ['acme', 'phone'], 6);
+  check('when there are too many listings every store keeps its best, and the buyer\'s country goes first', new Set(fair.map((l) => l.store)).size === 5 && fair.filter((l) => l.store === 'E').length === 2, fair.map((l) => l.url));
+  check('Japanese case titles are accessories to the phone', markAccessories([{ title: 'Galaxy A16 5G ケース', priceUSD: 9 }, { title: 'Samsung Galaxy A16 128GB', priceUSD: 150 }], accessoryQuery(['samsung', 'galaxy', 'a16'])).join() === 'true,false');
+  check('yen and Singapore dollar prices are read', parsePrices('¥6,495', 'amazon.co.jp')[0]?.currency === 'JPY' && parsePrices('S$141.28', 'amazon.sg')[0]?.currency === 'SGD');
+
+  // --- A store's price side by side ---
+  const storeOffer = (id: string, store: string, usd: number, region: 'home' | 'europe' | 'asia', extra: Partial<VendorService> = {}) =>
+    webVendor(id, 'Samsung Galaxy A16 128GB', store, usd, { category: 'General Products & Retail', storeRegion: region, exactOrderUrl: `https://${store}/${id}`, websiteUrl: `https://${store}/${id}`, ...(region === 'home' ? { delivery: { kind: 'free' as const, amount: 0, currency: 'GHS', basis: 't' } } : {}), ...extra });
+  const mineAt = (usd: number) => productQuoteToVendor({ product: 'Samsung Galaxy A16 128GB', amount: usd, currency: 'USD', location: student.location, now: 1 })!;
+  const face = (usd: number, offers: VendorService[]) => {
+    const quote = mineAt(usd);
+    return buildFaceOff(searchAndRankVendors(student, { query: 'Samsung Galaxy A16 128GB' }, [quote, ...offers]), quote.id);
+  };
+  check('a store price needs no seller name', mineAt(200).seller === undefined && /the price you found/.test(mineAt(200).name));
+  const offersNear = [storeOffer('a', 'home-one.com', 170, 'home'), storeOffer('b', 'home-two.com', 185, 'home'), storeOffer('c', 'far-one.com', 150, 'asia'), storeOffer('d', 'far-two.com', 160, 'europe')];
+  const sw = face(200, offersNear);
+  check('a cheaper offer at home is the one to switch to, even when one abroad is cheaper before delivery', sw?.outcome === 'switch' && shopOf(sw.best!) === 'home-one.com' && sw.best!.savingUSD === 30 && sw.best!.savingPercent === 15, sw);
+  check('the comparison holds home and abroad, three offers at most', sw?.offers.length === 3 && sw.offers.some((o) => o.where === 'abroad') && sw.compared === 4);
+  check('an offer whose delivery nobody states is compared before delivery and says so', sw?.offers.find((o) => o.where === 'abroad')?.deliveryKnown === false && sw?.offers.find((o) => o.where === 'abroad')?.totalUSD === 150);
+  check('only cheaper abroad is its own answer', face(165, offersNear)?.outcome === 'abroad');
+  check('the best price found stays with the store', face(120, offersNear)?.outcome === 'stay');
+  check('prices within 3% are the same', face(171, [offersNear[0]])?.offers[0].verdict === 'same');
+  const odd = face(200, [...offersNear, storeOffer('e', 'odd.com', 9, 'home'), storeOffer('f', 'noprice.com', 0, 'home', { priceKnown: false }), storeOffer('g', 'gone.com', 100, 'home', { availability: 'out_of_stock' }), storeOffer('h', 'like.com', 100, 'home', { matchBasis: 'Similar item, found by searching “x”', relevanceHint: 0.5 })]);
+  check('far too cheap, unpriced, sold out and merely similar offers are left out', odd?.compared === 4 && shopOf(odd.best!) === 'home-one.com', odd?.offers.map(shopOf));
+  const jbl = 'JBL Tune 520BT headphones';
+  check('a case for the product is never put beside it', !sameProduct(jbl, 'Headphone Travel case for JBL Tune 720BT 770NC 520BT 510BT') && sameProduct(jbl, 'JBL Tune 520BT') && !sameProduct(jbl, 'JBL Tune 510BT Headphones'));
+  check('another variant or storage size is another product',
+    !sameProduct('iPhone 15 128GB', 'Apple iPhone 15 Pro Max 128GB') && !sameProduct('iPhone 15 128GB', 'Apple iPhone 15 256 GB') && !sameProduct('Samsung S24', 'Samsung S24+ 256GB') &&
+    sameProduct('iPhone 15 128GB', 'New Apple iPhone 15 128 GB Black') && sameProduct('iPhone 15 Pro 128GB', 'iPhone 15 Pro 8GB RAM 128GB'));
+  check('a title that leaves the storage out still counts', sameProduct('Samsung Galaxy A16 128GB', 'Galaxy A16 LTE, Android Smartphone, Dual SIM'));
+  check('without a model number every word must be there',
+    !sameProduct('desk lamp', 'LDNIO Y4 Smart Desktop Night Light') && sameProduct('desk lamp', 'Lepro Desk Lamps, Clip On') && !sameProduct('Yamaha acoustic guitar', 'F280 Acoustic Guitar') &&
+    sameProduct('Nike Air Force 1 sneakers', "Nike Air Force 1 '07 White") && sameProduct('Apple iPhone 15', 'iPhone 15 128GB') && !sameProduct('Nike Air Force 1 sneakers', 'White sneakers size 1'));
+  check('a phone locked to a US network is not the same product',
+    !sameProduct('Samsung Galaxy A16', 'Samsung Galaxy A16 5G, 128GB (Locked to Tracfone)') && !sameProduct('Samsung Galaxy A16', 'Samsung Galaxy A16 5G [Activation Promotion]') && sameProduct('Samsung Galaxy A16', 'Samsung Galaxy A16 5G 128GB, Unlocked Android Smartphone'));
+  check('a model is told from a kind of product', namesModel('Samsung Galaxy A16 128GB') && namesModel('Nike Air Force 1') && !namesModel('desk lamp') && !namesModel('flash drive 64 GB'));
+  const wary = face(200, [storeOffer('t', 'tonaton.com', 170, 'home')]);
+  check('a cheaper seller with low trust is one to check, never the best deal', wary?.outcome === 'check' && !wary.best && wary.toCheck?.doubt === 'seller', wary?.offers.map((o) => o.result.trust));
+  const waryNext = face(200, [storeOffer('t', 'tonaton.com', 170, 'home'), storeOffer('b', 'home-two.com', 185, 'home')]);
+  check('a sound offer is recommended over a cheaper doubtful one', waryNext?.outcome === 'switch' && shopOf(waryNext.best!) === 'home-two.com' && waryNext.offers.length === 2);
+  const steal = face(400, [storeOffer('a', 'home-one.com', 170, 'home')]);
+  check('less than half the price is one to check', steal?.outcome === 'check' && steal.toCheck?.doubt === 'price');
+  const vagueQuote = productQuoteToVendor({ product: 'desk lamp', amount: 25, currency: 'USD', location: student.location, now: 1 })!;
+  const vague = buildFaceOff(searchAndRankVendors(student, { query: 'desk lamp' }, [vagueQuote, webVendor('v', 'Lepro Desk Lamp', 'home-one.com', 20, { category: 'General Products & Retail', storeRegion: 'home' })]), vagueQuote.id);
+  check('a loose name gets similar items and no best deal', vague?.outcome === 'similar' && !vague.best && vague.compared === 1, vague);
+  const quoteFrom = (sellerName: string, amount: number, now: number) => productQuoteToVendor({ product: 'Samsung Galaxy A16 128GB', amount, currency: 'USD', sellerName, location: student.location, now })!;
+  const again = quoteFrom('Melcom', 200, 3);
+  const twice = buildFaceOff(searchAndRankVendors(student, { query: 'Samsung Galaxy A16 128GB' }, [again, quoteFrom('melcom', 190, 1), quoteFrom('Game', 180, 2)]), again.id);
+  check('an earlier price from the same store is not a rival offer, one from another store is', twice?.compared === 1 && shopOf(twice.offers[0]) === 'Game', twice?.offers.map(shopOf));
+  check('with nothing to compare it says so', face(200, [])?.outcome === 'nothing');
+
   const mixed = [
     ...jiji,
     { ...jiji[0], rank: 1 },
@@ -609,6 +698,17 @@ console.log('[9] Trips');
 }
 
 // ---------------------------------------------------------------------------------
+console.log('[9b] Fares that are not for exactly what was asked');
+{
+  const asked = { date: '2026-12-12', returnDate: undefined };
+  check('a fare on the day asked for carries no note', fareMatchNote({ match: 'exact', departAt: '2026-12-12T08:00:00Z' }, asked) === undefined);
+  const near = fareMatchNote({ match: 'nearby', departAt: '2026-12-13T22:35:00Z' }, asked);
+  check('a fare on a nearby day says which day, and the day asked for', !!near && near.includes('13 Dec') && near.includes('12 Dec'), near);
+  const oneWay = fareMatchNote({ match: 'one_way', departAt: '2026-12-07T10:05:00Z' }, { date: '2026-12-01', returnDate: '2026-12-08' });
+  check('an outbound-only fare for a return search says to book the way back separately', !!oneWay && oneWay.includes('One way only') && oneWay.includes('Nearby day'), oneWay);
+}
+
+// ---------------------------------------------------------------------------------
 console.log('[10] Car hire');
 {
   const accra = { latitude: 5.65, longitude: -0.19 };
@@ -672,5 +772,33 @@ console.log('[11] Cars to buy');
   check('an IAAI auction lot has no price, only its ACV marked as an estimate', iaai[1]?.price === undefined && iaai[1].car?.auction?.acvUSD === 4600 && iaai[1].snippet.includes('not a price'), iaai[1]);
 }
 
-console.log(`\n[Hunu Search Tests] ${passed} passed, ${failed} failed.`);
-if (failed > 0) process.exit(1);
+// ---------------------------------------------------------------------------------
+// The travel form: the search it writes reads back as the same trip, anywhere with an airport.
+(async () => {
+  console.log('[12] Travel form');
+  const accra = { latitude: 5.65, longitude: -0.19 };
+  const today = new Date(2026, 10, 16);
+  check('before the world list loads, Hanoi is unknown', parseTrip('flight acc to han 2026-12-24', accra, today) === undefined);
+  await loadWorldPlaces();
+  const hanoi = parseTrip('flight ACC to HAN 2026-12-24 2026-12-31 2 adults', accra, today);
+  check('the form\'s Accra to Hanoi search reads as that flight, dates and travellers', hanoi?.from.iata === 'ACC' && hanoi.to.iata === 'HAN' && hanoi.to.country === 'Vietnam' && hanoi.date === '2026-12-24' && hanoi.returnDate === '2026-12-31' && hanoi.passengers === 2 && hanoi.mode === 'flight', hanoi);
+  check('"flight to hanoi 24 dec" works by name', parseTrip('flight to hanoi 24 dec', accra, today)?.to.iata === 'HAN');
+  check('a typed "Accra to Hanoi" without "flight" stays unread (no guessing on product searches)', parseTrip('Accra to Hanoi 24th December', accra, today) === undefined);
+  for (const q of ['paris perfume', 'hp laptop', 'iphone 15', 'the ordinary serum']) check(`"${q}" is still not a trip with every city loaded`, parseTrip(q, accra, today) === undefined, parseTrip(q, accra, today));
+  for (const t of [hanoi!, parseTrip('bus accra to kumasi 2026-11-20', accra, today)!, parseRental('car hire kumasi 2026-12-12 2026-12-15', accra, today)!]) {
+    const again = tripQuery(t);
+    const back = t.mode === 'car' ? parseRental(again, accra, today) : parseTrip(again, accra, today);
+    check(`"${again}" reads back as the same trip`, back?.mode === t.mode && back.to.name === t.to.name && back.from.name === t.from.name && back.date === t.date && back.returnDate === t.returnDate && back.passengers === t.passengers, back);
+  }
+  check('car hire in a city outside Hunu\'s own list works once loaded', parseRental('car hire HAN 2026-12-24', accra, today)?.to.name === 'Hanoi');
+  const picks = suggestPlaces('han');
+  check('typing "han" offers Hanoi first by its code', picks[0]?.iata === 'HAN', picks.map((p) => p.name));
+  check('Hunu\'s own places come first for a shared start', suggestPlaces('lon')[0]?.name === 'London', suggestPlaces('lon').map((p) => `${p.name} ${p.country}`));
+  check('the bus picker offers only Ghana towns', suggestPlaces('ta', 8, true).every((p) => p.ghana) && suggestPlaces('ta', 8, true).some((p) => p.name === 'Tamale'));
+
+  check('the live Aviasales link carries route, days, travellers and marker', liveSearchLink({ origin: 'ACC', destination: 'HAN', date: '2026-12-24', returnDate: '2026-12-31', passengers: 2 }, '123') === 'https://www.aviasales.com/search/ACC2412HAN31122?marker=123');
+  check('a one-way live link with no day still opens the route', liveSearchLink({ origin: 'ACC', destination: 'HAN', passengers: 1 }) === 'https://www.aviasales.com/search/ACCHAN1');
+
+  console.log(`\n[Hunu Search Tests] ${passed} passed, ${failed} failed.`);
+  if (failed > 0) process.exit(1);
+})();

@@ -462,7 +462,7 @@ export async function flagSellerRating(ratingId: number): Promise<VoteResult> {
 
 // --- Exact delivery from Shopify stores' checkouts ----------------------------------------
 
-const SHOPIFY_DELIVERY_STORES = new Set(['compughana.com', 'telefonika.com', 'starlite.com.gh', 'store-usa.arduino.cc', 'shop.pimoroni.com', 'thepihut.com']);
+const SHOPIFY_DELIVERY_STORES = new Set(['compughana.com', 'telefonika.com', 'starlite.com.gh', 'decathlon.com.gh', 'supplymaster.store', 'store-usa.arduino.cc', 'shop.pimoroni.com', 'thepihut.com']);
 const COUNTRY_CODE: Record<string, string> = { ghana: 'GH' };
 
 /**

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { CompanyProfile, ServiceCategory, VendorService } from '../engine/types';
 import { runLiveSearch, LiveSearchOptions, LiveSearchResult, SourceReport } from '../engine/liveSearch';
 import { getCuratedDeals, LiveWebDeal } from '../engine/liveWebDealFinder';
@@ -84,7 +84,8 @@ export function useLiveSearch(
   const lon = profile?.location.longitude;
   const country = profile?.location.country;
 
-  useEffect(() => {
+  // Before the paint, so a verdict on the old results never shows for the new search.
+  useLayoutEffect(() => {
     const id = ++requestId.current;
 
     if (!profile || trimmed.length < 2) {

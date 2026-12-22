@@ -7,6 +7,7 @@ import { loadLiveRates } from './currency';
 import { enrichShopifyDelivery, searchCommunityPrices, searchCommunityShops } from './communityPrices';
 import { matchCuratedDeals } from './liveWebDealFinder';
 import { Trip, parseRental, parseTrip } from './tripParser';
+import { loadWorldPlaces } from './travelPlaces';
 import { FareCalendarDay, searchTravel } from './travelSearch';
 
 export interface SourceReport {
@@ -188,6 +189,7 @@ export async function runLiveSearch(
   if (stored) return { ...stored, fromCache: true };
 
   const { signal } = options;
+  if (/\bflights?\b/i.test(trimmed)) await loadWorldPlaces();
   const trip = parseRental(trimmed, profile.location) || parseTrip(trimmed, profile.location);
   if (trip) {
     const result = await runTravelSearch(trip, trimmed, profile, signal);

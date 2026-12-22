@@ -7,15 +7,20 @@
  *
  * Every endpoint below was checked from a Ghanaian connection and answers a plain
  * request without a key or a login. Stores that refuse automated requests (eBay,
- * DigiKey, Mouser, Newegg, LCSC, Melcom, Walmart) are deliberately absent.
+ * DigiKey, Mouser, Newegg, LCSC, Melcom, Walmart) are deliberately absent. Checked on
+ * 2026-12-22 and also refusing: Currys, Argos, Very, Boots, MediaMarkt, Saturn, OTTO,
+ * Kaufland, bol.com, Cdiscount, Darty, Allegro, Back Market, CeX, Trendyol, Lazada, Temu,
+ * Snapdeal, Made-in-China. Amazon.de answers but shows a visitor in Ghana no prices.
  */
 import { GeoLocation, SellerDelivery, SellerInfo } from './types';
 import { ParsedIntent } from './queryParser';
 import { fetchText, mapWithConcurrency } from './net';
 import { htmlToText } from './text';
-import { toUSD } from './currency';
 import { parsePrices, ParsedPrice } from './priceParser';
 import { CarDetails } from './types';
+import { Json, hostOf, makePrice, markdown, parseJson, sliceJsonArray } from './listingHelpers';
+import { WORLD_STORES } from './worldStores';
+import { StoreRegion, storeTopics, StoreTopic } from './storeTopics';
 import { CarQuery, carDetails, fitsCarQuery, isPartTitle, parseCarQuery, annotateCarPrices } from './carQuery';
 
 export interface StoreListing {
@@ -26,6 +31,8 @@ export interface StoreListing {
   store: string;
   /** Country the store trades in, when it is a national store. */
   country?: string;
+  /** The part of the world the store sells from. */
+  region?: StoreRegion;
   price?: ParsedPrice;
   availability?: 'in_stock' | 'out_of_stock';
   rating?: number;
@@ -51,71 +58,6 @@ export interface StoreListing {
   car?: CarDetails;
   /** For car hire adverts: the price is per day ("per day" on the ad). */
   perDay?: boolean;
-}
-
-type Json = Record<string, any>;
-
-function makePrice(amount: unknown, currency: string): ParsedPrice | undefined {
-  const value = typeof amount === 'number' ? amount : parseFloat(String(amount ?? '').replace(/,/g, ''));
-  const code = currency.toUpperCase();
-  const amountUSD = toUSD(value, code);
-  if (!(value > 0) || amountUSD === undefined) return undefined;
-  return {
-    amount: value,
-    currency: code,
-    amountUSD,
-    raw: `${code} ${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-    index: 0
-  };
-}
-
-/**
- * The discount a store states: its previous price and the markdown against it. Empty
- * when the store gives no previous price, or one that is not above the current price.
- */
-function markdown(price: ParsedPrice | undefined, listPrice: ParsedPrice | undefined): Pick<StoreListing, 'listPrice' | 'discountPercent'> {
-  if (!price || !listPrice || listPrice.currency !== price.currency || !(listPrice.amount > price.amount)) return {};
-  const percent = Math.round((1 - price.amount / listPrice.amount) * 100);
-  return percent >= 1 && percent < 100 ? { listPrice, discountPercent: percent } : {};
-}
-
-/** Cuts the JSON array that follows `marker` out of a page, by matching brackets. */
-function sliceJsonArray(text: string, marker: string): string | undefined {
-  const at = text.indexOf(marker);
-  if (at < 0) return undefined;
-  const start = at + marker.length - 1;
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  for (let i = start; i < text.length; i++) {
-    const ch = text[i];
-    if (inString) {
-      if (escaped) escaped = false;
-      else if (ch === '\\') escaped = true;
-      else if (ch === '"') inString = false;
-      continue;
-    }
-    if (ch === '"') inString = true;
-    else if (ch === '[' || ch === '{') depth++;
-    else if (ch === ']' || ch === '}') {
-      depth--;
-      if (depth === 0) return text.slice(start, i + 1);
-    }
-  }
-  return undefined;
-}
-
-function parseJson(text: string | undefined): any {
-  if (!text) return undefined;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
-function hostOf(origin: string): string {
-  return origin.replace(/^https?:\/\//, '').replace(/^www\./, '');
 }
 
 // --- Parsers. Each takes the raw response and is pure, so it is tested offline. ---------
@@ -315,7 +257,7 @@ export function parseAliExpress(html: string): StoreListing[] {
 }
 
 /** Amazon: search result cards. Sponsored cards are dropped. */
-export function parseAmazon(html: string, origin: string): StoreListing[] {
+export function parseAmazon(html: string, origin: string, store = 'Amazon'): StoreListing[] {
   const out: StoreListing[] = [];
   const cardRe = /data-asin="([A-Z0-9]{10})"[^>]*data-component-type="s-search-result"/g;
   const cards: { asin: string; start: number }[] = [];
@@ -327,7 +269,7 @@ export function parseAmazon(html: string, origin: string): StoreListing[] {
     const title = htmlToText(
       block.match(/<h2[^>]*aria-label="([^"]+)"/)?.[1] || block.match(/<h2[^>]*>\s*<span[^>]*>([^<]+)/)?.[1] || ''
     );
-    if (!title || /^Sponsored Ad\b/i.test(title)) return;
+    if (!title || /^Sponsored\b/i.test(title)) return;
     const priceText = htmlToText(block.match(/class="a-offscreen">([^<]+)/)?.[1] || '');
     // The struck-through list price sits in its own "a-text-price" span.
     const listText = htmlToText(block.match(/class="a-price a-text-price"[^>]*>\s*<span class="a-offscreen">([^<]+)/)?.[1] || '');
@@ -339,7 +281,7 @@ export function parseAmazon(html: string, origin: string): StoreListing[] {
       title,
       url: `${origin}/dp/${card.asin}`,
       domain: hostOf(origin),
-      store: 'Amazon',
+      store,
       price,
       ...markdown(price, listText ? parsePrices(listText, hostOf(origin))[0] : undefined),
       rating: rated ? rating : undefined,
@@ -395,6 +337,12 @@ export interface StoreSource {
   timeoutMs?: number;
   /** Set for a national store: it is only asked when the buyer is in that country. */
   country?: string;
+  /** Where a store that anyone is asked about is based. */
+  basedIn?: string;
+  /** The part of the world it sells from. National stores without one are the buyer's own. */
+  region?: StoreRegion;
+  /** A specialist: only asked when the search is about one of these. */
+  topics?: StoreTopic[];
   /** Maker stores are only asked about electronics and lab parts. */
   makerOnly?: boolean;
   /** Large pages need a longer deadline. */
@@ -426,6 +374,19 @@ function jumia(id: string, name: string, origin: string, country: string, curren
   };
 }
 
+function amazon(id: string, name: string, origin: string, region: StoreRegion, basedIn: string): StoreSource {
+  return {
+    id,
+    name,
+    region,
+    basedIn,
+    slow: true,
+    searchPage: (q) => `${origin}/s?k=${enc(q)}`,
+    endpoint: (q) => `${origin}/s?k=${enc(q)}`,
+    parse: (text) => parseAmazon(text, origin, name)
+  };
+}
+
 export const STORE_SOURCES: StoreSource[] = [
   // Ghana
   {
@@ -454,6 +415,8 @@ export const STORE_SOURCES: StoreSource[] = [
     // (Akamai captcha) and CarGurus (406) refuse automated requests and are not sources.
     id: 'iaai',
     name: 'IAAI',
+    region: 'americas',
+    basedIn: 'United States',
     searchPage: (q) => `https://www.iaai.com/Search?Keyword=${enc(q)}`,
     endpoint: (q) => `https://www.iaai.com/Search?Keyword=${enc(q)}`,
     carEndpoint: (q) => `https://www.iaai.com/Search?Keyword=${enc(q)}`,
@@ -467,6 +430,8 @@ export const STORE_SOURCES: StoreSource[] = [
   shopify('compughana', 'CompuGhana', 'https://compughana.com', 'GHS', { country: 'Ghana' }),
   shopify('telefonika', 'Telefonika', 'https://telefonika.com', 'GHS', { country: 'Ghana' }),
   shopify('starlite', 'Starlite', 'https://starlite.com.gh', 'GHS', { country: 'Ghana' }),
+  shopify('decathlon-gh', 'Decathlon Ghana', 'https://www.decathlon.com.gh', 'GHS', { country: 'Ghana', topics: ['sport', 'fashion'] }),
+  shopify('supplymaster', 'Supply Master', 'https://supplymaster.store', 'GHS', { country: 'Ghana', topics: ['home', 'tools', 'electronics'] }),
   // Other Jumia countries
   jumia('jumia-ng', 'Jumia Nigeria', 'https://www.jumia.com.ng', 'Nigeria', 'NGN'),
   jumia('jumia-ke', 'Jumia Kenya', 'https://www.jumia.co.ke', 'Kenya', 'KES'),
@@ -474,26 +439,31 @@ export const STORE_SOURCES: StoreSource[] = [
   {
     id: 'aliexpress',
     name: 'AliExpress',
+    region: 'asia',
+    basedIn: 'China',
     slow: true,
     searchPage: (q) => `https://www.aliexpress.com/w/wholesale-${enc(q.trim().replace(/\s+/g, '-'))}.html`,
     endpoint: (q) => `https://www.aliexpress.com/w/wholesale-${enc(q.trim().replace(/\s+/g, '-'))}.html`,
     parse: parseAliExpress
   },
-  {
-    id: 'amazon',
-    name: 'Amazon',
-    slow: true,
-    searchPage: (q) => `https://www.amazon.com/s?k=${enc(q)}`,
-    endpoint: (q) => `https://www.amazon.com/s?k=${enc(q)}`,
-    parse: (text) => parseAmazon(text, 'https://www.amazon.com')
-  },
+  amazon('amazon', 'Amazon', 'https://www.amazon.com', 'americas', 'United States'),
+  // Europe
+  amazon('amazon-uk', 'Amazon UK', 'https://www.amazon.co.uk', 'europe', 'United Kingdom'),
+  amazon('amazon-fr', 'Amazon France', 'https://www.amazon.fr', 'europe', 'France'),
+  // Asia and the Gulf
+  amazon('amazon-in', 'Amazon India', 'https://www.amazon.in', 'asia', 'India'),
+  amazon('amazon-ae', 'Amazon UAE', 'https://www.amazon.ae', 'asia', 'United Arab Emirates'),
+  amazon('amazon-sg', 'Amazon Singapore', 'https://www.amazon.sg', 'asia', 'Singapore'),
+  ...WORLD_STORES,
   // Maker and lab-component stores
-  shopify('arduino', 'Arduino Store', 'https://store-usa.arduino.cc', 'USD', { makerOnly: true }),
-  shopify('pimoroni', 'Pimoroni', 'https://shop.pimoroni.com', 'GBP', { makerOnly: true }),
-  shopify('pihut', 'The Pi Hut', 'https://thepihut.com', 'GBP', { makerOnly: true }),
+  shopify('arduino', 'Arduino Store', 'https://store-usa.arduino.cc', 'USD', { makerOnly: true, region: 'americas', basedIn: 'United States' }),
+  shopify('pimoroni', 'Pimoroni', 'https://shop.pimoroni.com', 'GBP', { makerOnly: true, region: 'europe', basedIn: 'United Kingdom' }),
+  shopify('pihut', 'The Pi Hut', 'https://thepihut.com', 'GBP', { makerOnly: true, region: 'europe', basedIn: 'United Kingdom' }),
   {
     id: 'adafruit',
     name: 'Adafruit',
+    region: 'americas',
+    basedIn: 'United States',
     makerOnly: true,
     searchPage: (q) => `https://www.adafruit.com/search?q=${enc(q)}`,
     endpoint: (q) => `https://www.adafruit.com/search?q=${enc(q)}`,
@@ -519,11 +489,13 @@ export function storesFor(parsed: ParsedIntent, location: GeoLocation): StoreSou
   const country = (location.country || '').trim().toLowerCase() || countryFromCoordinates(location);
   const maker = parsed.category === 'Lab Components & Hardware' || MAKER_WORDS.test(parsed.coreQuery);
   const car = !!parseCarQuery(parsed.coreQuery);
+  const topics = storeTopics(parsed.coreQuery);
   return STORE_SOURCES.filter((s) => {
     if (s.country && s.country.toLowerCase() !== country) return false;
     if (car) return !!s.carEndpoint;
     if (s.carOnly) return false;
     if (s.makerOnly && !maker) return false;
+    if (s.topics && !s.topics.some((t) => topics.has(t))) return false;
     return true;
   });
 }
@@ -531,6 +503,8 @@ export function storesFor(parsed: ParsedIntent, location: GeoLocation): StoreSou
 export interface StoreReport {
   id: string;
   name: string;
+  /** Where the store sells from: 'home' is the buyer's own country. */
+  region?: StoreRegion;
   /** The store's own results page for this query. */
   searchUrl: string;
   ok: boolean;
@@ -542,6 +516,9 @@ export interface StoreSearchResult {
   listings: StoreListing[];
   stores: StoreReport[];
 }
+
+/** One slow store abroad must not hold up the stores that have answered. */
+const FAR_TIMEOUT_MS = 7000;
 
 /** Asks every relevant store at once. A store that fails or is slow costs only its own rows. */
 export async function searchStores(
@@ -556,10 +533,13 @@ export async function searchStores(
   const query = car && !queryOverride ? carSearchWords(car) || parsed.coreQuery : queryOverride || parsed.coreQuery;
   const sources = storesFor(parsed, location);
   const listings: StoreListing[] = [];
-  const stores = await mapWithConcurrency(sources, 8, async (source): Promise<StoreReport> => {
-    const report: StoreReport = { id: source.id, name: source.name, searchUrl: source.searchPage(query), ok: false, count: 0 };
+  const stores = await mapWithConcurrency(sources, 12, async (source): Promise<StoreReport> => {
+    const buyerCountry = (location.country || '').trim().toLowerCase() || countryFromCoordinates(location);
+    const isHome = [source.country, source.basedIn].some((c) => !!c && c.toLowerCase() === buyerCountry);
+    const region: StoreRegion | undefined = isHome ? 'home' : source.region;
+    const report: StoreReport = { id: source.id, name: source.name, region, searchUrl: source.searchPage(query), ok: false, count: 0 };
     const res = await fetchText(car && source.carEndpoint ? source.carEndpoint(query) : source.endpoint(query), {
-      timeoutMs: source.timeoutMs ?? (source.slow ? 9000 : 6500),
+      timeoutMs: source.timeoutMs ?? (source.slow ? (isHome || !source.region ? 9000 : FAR_TIMEOUT_MS) : 6500),
       signal,
       maxChars: 2_500_000,
       // Result pages run to a megabyte; the finished search is cached instead.
@@ -573,6 +553,7 @@ export async function searchStores(
     try {
       let found = source.parse(res.text);
       if (car) found = found.filter((l) => !(source.carByTitle && isPartTitle(l.title)) && carFits(l, car, parsed.maxPriceUSD));
+      found = found.map((l) => ({ ...l, region, country: l.country || source.country || source.basedIn }));
       report.ok = true;
       report.count = found.length;
       listings.push(...found);

@@ -28,6 +28,8 @@ export interface ApiFare {
   link: string;
   /** When travellers were shown this price, "2026-11-15". */
   seenOn?: string;
+  /** 'nearby': a day near the one asked for; 'one_way': no return was seen, so the outbound alone. */
+  match?: 'exact' | 'nearby' | 'one_way';
 }
 
 export interface FareCalendarDay {
@@ -135,6 +137,15 @@ export function ghanaRows(trip: Trip, buyer: GeoLocation): VendorService[] {
   return rows;
 }
 
+/** Says when a fare is not for exactly what was asked. */
+export function fareMatchNote(f: Pick<ApiFare, 'match' | 'departAt'>, trip: Pick<Trip, 'date' | 'returnDate'>): string | undefined {
+  const day = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const notes: string[] = [];
+  if (f.match === 'one_way' && trip.returnDate) notes.push('One way only: no return fare was seen for these dates, so book the way back separately');
+  if (trip.date?.length === 10 && f.departAt.slice(0, 10) !== trip.date) notes.push(`Nearby day: leaves ${day(f.departAt)}, you asked for ${day(trip.date)}`);
+  return notes.length ? notes.join('. ') : undefined;
+}
+
 export function apiFareToRow(f: ApiFare, trip: Trip, buyer: GeoLocation, index: number): VendorService | undefined {
   const priceGHS = f.currency.toUpperCase() === 'GHS' ? f.price : (() => {
     const usd = toUSD(f.price, f.currency);
@@ -148,7 +159,8 @@ export function apiFareToRow(f: ApiFare, trip: Trip, buyer: GeoLocation, index: 
     service: f.flightNumber ? `Flight ${f.flightNumber}` : undefined,
     departAt: f.departAt, returnAt: f.returnAt, stops: f.stops, durationMin: f.durationMin,
     priceKind: 'seen', checkedOn: f.seenOn, sourceName: 'Fares Aviasales travellers were shown',
-    passengers: trip.passengers
+    passengers: trip.passengers,
+    note: fareMatchNote(f, trip)
   };
   return baseRow(`trip-flight-${index}-${f.airline}-${f.departAt}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'), `${airline}: ${trip.from.name} → ${trip.to.name}`, fare, priceGHS, f.link, buyer);
 }
@@ -167,7 +179,7 @@ export async function searchTravel(trip: Trip, buyer: GeoLocation, signal?: Abor
     if (!communityEnabled()) {
       flightIssue = 'this build has no Hunu API address';
     } else {
-      type Reply = { fares?: ApiFare[]; calendar?: FareCalendarDay[]; error?: string };
+      type Reply = { fares?: ApiFare[]; calendar?: FareCalendarDay[]; searchLink?: string; error?: string };
       const res: Reply = await fetch(`${HUNU_API_URL}/travel/flights`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -182,7 +194,18 @@ export async function searchTravel(trip: Trip, buyer: GeoLocation, signal?: Abor
         if (row) rows.push(row);
       });
       calendar = res.calendar || [];
-      if (!res.error && (res.fares || []).length === 0) flightIssue = 'no recent fares for this route and date';
+      if (!res.error && (res.fares || []).length === 0) {
+        flightIssue = 'no traveller has looked this route up recently, so Hunu has no fare to show';
+        // Still somewhere to go: Aviasales' live search for the route and days.
+        if (res.searchLink) {
+          const fare: TripFare = {
+            mode: 'flight', from: trip.from.name, to: trip.to.name, operator: 'Aviasales',
+            service: 'Live search of every airline', priceKind: 'unknown', passengers: trip.passengers,
+            note: 'Prices appear on Aviasales for your exact days'
+          };
+          rows.push(baseRow(`trip-flight-live-${trip.from.iata}-${trip.to.iata}`.toLowerCase(), `Search ${trip.from.name} → ${trip.to.name} live on Aviasales`, fare, undefined, res.searchLink, buyer));
+        }
+      }
     }
   }
   // Arriving somewhere: one link to hire a car there, after the fares.

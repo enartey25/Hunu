@@ -75,8 +75,8 @@ export async function stopWatching(id: number): Promise<boolean> {
 
 /** The search that shows a watched route again: "ACC to LON 2026-12-12". */
 export function watchQuery(w: FareWatch): string {
-  const [from, to] = (w.label || '').split(' → ');
-  return [from || w.origin, 'to', to || w.destination, w.date || '', w.passengers > 1 ? `${w.passengers} adults` : '']
+  // Codes, so a watched route to anywhere searches again exactly.
+  return ['flight', w.origin, 'to', w.destination, w.date || '', w.passengers > 1 ? `${w.passengers} adults` : '']
     .filter(Boolean)
     .join(' ');
 }

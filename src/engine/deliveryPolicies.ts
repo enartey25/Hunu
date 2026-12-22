@@ -161,7 +161,7 @@ const POLICIES: StorePolicy[] = [
     })
   },
   {
-    domains: ['amazon.com'],
+    domains: ['amazon.com', 'amazon.co.uk', 'amazon.fr', 'amazon.in', 'amazon.ae', 'amazon.sg'],
     answer: () => ({
       kind: 'unknown',
       basis: 'Amazon shows at checkout whether, and for how much, an item ships to you. Many items do not ship to Ghana',

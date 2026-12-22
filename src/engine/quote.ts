@@ -47,7 +47,8 @@ export interface ProductQuoteInput {
   product: string;
   amount: number;
   currency: string;
-  sellerName: string;
+  /** The store or seller. Empty when the buyer did not say. */
+  sellerName?: string;
   /** Where the seller is, as the buyer would say it: "Circle", "Madina market". */
   area?: string;
   phone?: string;
@@ -60,19 +61,19 @@ export interface ProductQuoteInput {
 /** A quoted product price as a row the ranking can score. Undefined when the price cannot be converted. */
 export function productQuoteToVendor(input: ProductQuoteInput): VendorService | undefined {
   const product = input.product.trim();
-  const seller = input.sellerName.trim();
+  const seller = (input.sellerName || '').trim();
   const area = (input.area || '').trim();
   const phone = (input.phone || '').trim();
   const currency = input.currency.toUpperCase();
   const priceUSD = toUSD(input.amount, currency);
-  if (!product || !seller || priceUSD === undefined || !(input.amount > 0)) return undefined;
+  if (!product || priceUSD === undefined || !(input.amount > 0)) return undefined;
 
   const now = input.now ?? Date.now();
   const stated = `${currency} ${input.amount.toLocaleString('en-US')}`;
 
   return {
     id: `custom-quote-${now}`,
-    name: `${product} (quoted by ${seller})`,
+    name: seller ? `${product} (quoted by ${seller})` : `${product} (the price you found)`,
     category: input.category || 'General Products & Retail',
     serviceType: 'local_physical',
     targetAudience: ['student', 'business', 'supply_chain'],
@@ -102,7 +103,7 @@ export function productQuoteToVendor(input: ProductQuoteInput): VendorService | 
     dataSource: 'quote',
     priceSource: 'quote',
     slaGuarantee: 'No guarantee stated',
-    summary: `${seller} quoted you ${stated} for ${product}${area ? ` at ${area}` : ''}.`,
+    summary: `${seller || 'A store'} quoted you ${stated} for ${product}${area ? ` at ${area}` : ''}.`,
     keyFeatures: ['Price quoted to you directly', 'Buy in person', phone ? `Phone: ${phone}` : ''].filter(Boolean),
     websiteUrl: '',
     hasOfficialWebsite: false,
@@ -110,7 +111,7 @@ export function productQuoteToVendor(input: ProductQuoteInput): VendorService | 
     quotedProduct: product,
     quotedPrice: { amount: input.amount, currency },
     quotedAt: now,
-    seller: { name: seller }
+    seller: seller ? { name: seller } : undefined
   };
 }
 

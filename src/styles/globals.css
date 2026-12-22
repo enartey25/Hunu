@@ -835,3 +835,101 @@
     outline-offset: -4px;
   }
 }
+@layer components {
+  /* Travel form: place list under a field, a sign-edged sheet */
+  .place-list {
+    position: absolute;
+    z-index: 600;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    max-height: 288px;
+    overflow-y: auto;
+    padding: 2px;
+    background: var(--color-panel);
+    border: 2px solid var(--color-ink);
+    border-radius: 4px;
+    box-shadow: 0 6px 18px rgb(17 17 17 / 0.18);
+  }
+  .place-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 36px;
+    padding: 4px 8px;
+    font-size: 14px;
+    border-radius: 2px;
+    cursor: pointer;
+  }
+  .place-list li[aria-selected="true"] {
+    background: var(--color-sign);
+  }
+  .place-country {
+    color: var(--color-mute);
+  }
+  .place-list li[aria-selected="true"] .place-country {
+    color: var(--color-on-sign);
+  }
+  .place-code {
+    flex: none;
+    padding: 0 5px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #fff;
+    background: var(--color-ink);
+    border-radius: 3px;
+  }
+
+  /* Travellers: minus, the count, plus, inside one black edge */
+  .stepper {
+    display: grid;
+    grid-template-columns: 34px minmax(32px, auto) 34px;
+    min-height: 34px;
+    background: var(--color-panel);
+    border: 2px solid var(--color-ink);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .stepper button {
+    display: grid;
+    place-items: center;
+    color: var(--color-ink);
+  }
+  .stepper button:hover:not(:disabled) {
+    background: var(--color-sign);
+  }
+  .stepper button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+  .stepper button:focus-visible {
+    outline-offset: -4px;
+  }
+  .stepper svg {
+    width: 15px;
+    height: 15px;
+  }
+  .stepper output {
+    display: grid;
+    place-items: center;
+    font-size: 15px;
+    font-weight: 700;
+    border-inline: 2px solid var(--color-ink);
+  }
+
+  .check {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--color-ink);
+  }
+
+  .field[type="date"] {
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--color-bad);
+    box-shadow: 0 0 0 1px var(--color-bad);
+  }
+}

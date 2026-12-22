@@ -21,6 +21,9 @@ import { AddCustomQuoteModal, QuotePrefill } from '../components/AddCustomQuoteM
 import { LabBOMCalculatorModal } from '../components/LabBOMCalculatorModal';
 import { PinShopModal } from '../components/PinShopModal';
 import { RateSellerModal } from '../components/RateSellerModal';
+import { StorePriceForm } from '../components/StorePriceForm';
+import { PriceFaceOff } from '../components/PriceFaceOff';
+import { buildFaceOff } from '../engine/faceOff';
 import { DealMap } from '../components/map/DealMap';
 import { TripPanel, WatchedTrips } from '../components/TripPanel';
 import { PageVerdictBand, SearchStatus, NoResults, ViewSwitch, ResultsView } from '../components/Shell';
@@ -93,6 +96,8 @@ export const WebApp: React.FC = () => {
   const results = searchAndRankVendors(profile, { ...filters, includeAccessories: showAccessories }, pool, liveDeals, sellerRatings);
   const comparedVendors = results.filter((r) => comparedIds.includes(r.vendor.id));
   const verdict = judgePageDeal(results, filters.sortBy || 'value_score', judged.id, judged.subject);
+  // A price the buyer brought from a store is answered with a side-by-side comparison.
+  const faceOff = judged.subject === 'quote' ? buildFaceOff(results, judged.id) : undefined;
   const suggestions = getSimilarProductRecommendations(filters.query, filters.category !== 'All' ? filters.category : undefined);
   const disclosure = affiliateDisclosure();
 
@@ -116,7 +121,8 @@ export const WebApp: React.FC = () => {
     if (quote.quotedProduct) {
       setJudged({ id: quote.id, subject: 'quote' });
       setFilters((prev) => ({ ...prev, query: quote.quotedProduct }));
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      // Not smooth: the page changes height as the form gives way to the results.
+      window.scrollTo({ top: 0 });
     }
   };
 
@@ -190,25 +196,31 @@ export const WebApp: React.FC = () => {
       <div className="bg-sign sticky top-0 z-[500] shadow-sm">
         <div className="max-w-6xl mx-auto px-4 pt-3 pb-3">
           <Header profile={profile} onOpenProfile={() => setIsProfileModalOpen(true)} onDetectLocation={detectLocation} currency={currency} onCurrencyChange={setCurrency} />
-          <FilterToolbar filters={filters} onChange={setFilters} resultCount={results.length} />
+          <FilterToolbar filters={filters} onChange={setFilters} resultCount={results.length} home={profile.location} trip={trip} />
         </div>
       </div>
 
       <main className="flex-1 w-full max-w-6xl mx-auto px-4 py-3 pb-24 lg:pb-6 space-y-2.5">
         {!filters.query?.trim() && (
           <section className="band p-4">
-            <h1 className="font-bold text-[22px] leading-tight">What did they quote you?</h1>
-            <p className="t-mute text-[14px] mt-1">
-              Search a product to see the best deals near you, or check a price a seller gave you against everything Hunu can find.
+            <h1 className="font-bold text-[22px] leading-tight">Found it in a store? See if you can do better.</h1>
+            <p className="t-mute text-[14px] mt-1 mb-3">
+              Enter the product and the price on the tag. Hunu puts it side by side with the best offers in {profile.location.country || 'your country'} and abroad.
             </p>
-            <button type="button" onClick={() => openQuoteCheck()} className="btn btn-ink mt-3">
-              <FileText />
-              Check a quote
-            </button>
+            <StorePriceForm
+              home={profile.location}
+              currency={currency}
+              category={category}
+              onCompare={saveQuote}
+              onMoreDetail={() => openQuoteCheck()}
+            />
           </section>
         )}
 
-        {verdict && filters.query?.trim() && <PageVerdictBand verdict={verdict} searching={isSearchingWeb} currency={currency} />}
+        {faceOff && filters.query?.trim() && (
+          <PriceFaceOff faceOff={faceOff} searching={isSearchingWeb} currency={currency} onCheckAnother={() => openQuoteCheck()} searchFailed={sources.some((s) => s.source === 'web' && !s.ok) || !communityEnabled()} />
+        )}
+        {verdict && !faceOff && filters.query?.trim() && <PageVerdictBand verdict={verdict} searching={isSearchingWeb} currency={currency} />}
 
         {trip && filters.query?.trim() && (
           <TripPanel
@@ -280,7 +292,7 @@ export const WebApp: React.FC = () => {
         <div className="grid grid-cols-4 max-w-xl mx-auto">
           <button type="button" onClick={() => openQuoteCheck()} className="web-tab">
             <FileText />
-            Check a quote
+            Compare price
           </button>
           <button type="button" onClick={() => setIsPinShopOpen(true)} className="web-tab">
             <MapPinPlus />

@@ -61,7 +61,10 @@ const UNITS_PER_USD: Record<string, number> = {
   INR: 94.3,
   CNY: 6.68,
   JPY: 160,
-  AED: 3.67
+  AED: 3.67,
+  SGD: 1.29,
+  PKR: 281,
+  BDT: 122
 };
 
 export function isKnownCurrency(code: string): boolean {

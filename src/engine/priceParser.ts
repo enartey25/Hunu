@@ -17,6 +17,7 @@ const SYMBOLS: [string, string][] = [
   ['CA$', 'CAD'],
   ['A$', 'AUD'],
   ['AU$', 'AUD'],
+  ['S$', 'SGD'],
   ['GH₵', 'GHS'],
   ['GHS', 'GHS'],
   ['GHC', 'GHS'],
@@ -37,6 +38,8 @@ const SYMBOLS: [string, string][] = [
   ['€', 'EUR'],
   ['₦', 'NGN'],
   ['₹', 'INR'],
+  ['¥', 'JPY'],
+  ['￥', 'JPY'],
   ['$', 'USD']
 ];
 
@@ -81,6 +84,7 @@ export function parsePrices(text: string, domain: string = ''): ParsedPrice[] {
     let currency: string | undefined;
     if (symbol) {
       currency = SYMBOL_TO_CODE.get(symbol.toLowerCase());
+      if ((symbol === '¥' || symbol === '￥') && tld === 'cn') currency = 'CNY';
       if (symbol === '$' && DOLLAR_BY_TLD[tld]) currency = DOLLAR_BY_TLD[tld];
     } else if (word) {
       currency = SYMBOL_TO_CODE.get(word.toLowerCase()) || WORD_TO_CODE[word.toLowerCase()] || word.toUpperCase();

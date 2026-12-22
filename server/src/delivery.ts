@@ -21,6 +21,8 @@ export const SHOPIFY_STORES = new Set([
   'compughana.com',
   'telefonika.com',
   'starlite.com.gh',
+  'decathlon.com.gh',
+  'supplymaster.store',
   'store-usa.arduino.cc',
   'shop.pimoroni.com',
   'thepihut.com'

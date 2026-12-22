@@ -19,6 +19,8 @@ import { ROICalculatorModal } from '../components/ROICalculatorModal';
 import { ComparisonMatrix } from '../components/ComparisonMatrix';
 import { AddCustomQuoteModal, QuotePrefill } from '../components/AddCustomQuoteModal';
 import { LabBOMCalculatorModal } from '../components/LabBOMCalculatorModal';
+import { PriceFaceOff } from '../components/PriceFaceOff';
+import { buildFaceOff } from '../engine/faceOff';
 import { PageDealBand, PageVerdictBand, SearchStatus, FootBand, NoResults, ViewSwitch, ResultsView } from '../components/Shell';
 import { DealMap } from '../components/map/DealMap';
 import { TripPanel, WatchedTrips } from '../components/TripPanel';
@@ -173,6 +175,8 @@ export const PopupApp: React.FC = () => {
   const comparedVendors = results.filter((r) => comparedIds.includes(r.vendor.id));
   // Once the page's offer has been ranked: how it stands, and what beats it.
   const pageVerdict = judgePageDeal(results, filters.sortBy || 'value_score', judged.id, judged.subject);
+  // A price the buyer brought from a store is answered with a side-by-side comparison.
+  const faceOff = judged.subject === 'quote' ? buildFaceOff(results, judged.id) : undefined;
   const queryRecommendations = getSimilarProductRecommendations(
     filters.query,
     filters.category !== 'All' ? filters.category : undefined
@@ -270,7 +274,7 @@ export const PopupApp: React.FC = () => {
           currency={currency}
           onCurrencyChange={setCurrency}
         />
-        <FilterToolbar filters={filters} onChange={setFilters} resultCount={results.length} />
+        <FilterToolbar filters={filters} onChange={setFilters} resultCount={results.length} home={profile.location} trip={trip} />
       </div>
 
       <main ref={mainRef} className="flex-1 overflow-y-auto p-2.5 space-y-2.5">
@@ -278,7 +282,10 @@ export const PopupApp: React.FC = () => {
           <PageDealBand deal={activePageDeal} onRank={handleCompareCurrentPageDeal} />
         )}
 
-        {pageVerdict && filters.query?.trim() && (
+        {faceOff && filters.query?.trim() && (
+          <PriceFaceOff faceOff={faceOff} searching={isSearchingWeb} currency={currency} onCheckAnother={() => openQuoteCheck()} searchFailed={sources.some((s) => s.source === 'web' && !s.ok)} />
+        )}
+        {pageVerdict && !faceOff && filters.query?.trim() && (
           <PageVerdictBand verdict={pageVerdict} searching={isSearchingWeb} currency={currency} />
         )}
         {trip && filters.query?.trim() && (

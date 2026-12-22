@@ -25,15 +25,15 @@ import { isModelToken, normalizeText, stem } from './text';
 /** Add-on words, by kind. Multi-word entries match as phrases. */
 const ACCESSORY_TERMS: Record<string, string[]> = {
   protection: ['case', 'cover', 'pouch', 'sleeve', 'skin', 'sticker', 'decal', 'bumper', 'holster', 'folio'],
-  screen: ['protector', 'tempered glass', 'screen guard', 'privacy screen', 'hydrogel', 'privacy glass'],
+  screen: ['protector', 'tempered glass', 'screen guard', 'privacy screen', 'hydrogel', 'privacy glass', 'film', 'back sheet', 'transparent sheet'],
   power: ['charger', 'adapter', 'adaptor', 'cable', 'cord', 'power bank', 'powerbank', 'dock', 'docking', 'hub', 'charging pad', 'charging station', 'charging dock'],
   holding: ['stand', 'holder', 'mount', 'tripod', 'selfie stick', 'gimbal', 'grip', 'popsocket', 'cooling pad', 'cooler', 'monitor arm'],
-  wearing: ['strap', 'lanyard', 'watch band', 'sport band', 'silicone band', 'leather band', 'replacement band'],
+  wearing: ['strap', 'lanyard', 'watch band', 'sport band', 'silicone band', 'leather band', 'replacement band', 'flip leather', 'leather flip', 'leather wallet'],
   carrying: ['bag', 'backpack'],
   parts: [
     'repair', 'battery', 'lcd', 'digitizer', 'hinge', 'housing', 'charging port', 'flex cable',
     'back glass', 'cooling fan', 'bezel', 'border', 'palmrest', 'palm rest', 'webcam', 'laptop camera', 'built-in camera',
-    'original screen', 'oled screen', 'incell screen', 'lcd screen', 'display screen'
+    'sim tray', 'original screen', 'oled screen', 'incell screen', 'lcd screen', 'display screen'
   ],
   spares: ['replacement', 'spare', 'dummy'],
   boards: ['motherboard', 'logic board', 'mainboard'],
@@ -193,8 +193,18 @@ export type AccessoryEvidence = 'none' | 'addon' | 'part';
 /** A title ending in one of these names a part: "A15 Screen", "iPhone 15 Display". */
 const HEAD_PARTS = new Set(['screen', 'display']);
 
-export function accessoryEvidence(title: string, query: AccessoryQuery): AccessoryEvidence {
+/** Add-on words as Japanese shops write them, which would otherwise be dropped with the script. */
+const JAPANESE_TERMS: [RegExp, string][] = [
+  [/ケース|カバー/g, ' case '],
+  [/フィルム|プロテクター|保護ガラス|強化ガラス/g, ' protector '],
+  [/充電器|アダプター?/g, ' charger '],
+  [/ケーブル/g, ' cable '],
+  [/スタンド|ホルダー/g, ' stand ']
+];
+
+export function accessoryEvidence(rawTitle: string, query: AccessoryQuery): AccessoryEvidence {
   if (!query.active) return 'none';
+  const title = JAPANESE_TERMS.reduce((t, [re, word]) => t.replace(re, word), rawTitle);
   const normalized = ` ${normalizeText(title)} `;
   const tokens = words(title);
   const hasSpec = DEVICE_SPEC_RE.test(normalized);

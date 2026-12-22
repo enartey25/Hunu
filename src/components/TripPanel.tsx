@@ -1,10 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { Bell, BellRing, Plane, Bus, Car, TriangleAlert, X } from 'lucide-react';
-import { Trip, routeLabel } from '../engine/tripParser';
+import { Trip, routeLabel, tripQuery } from '../engine/tripParser';
 import { FareCalendarDay } from '../engine/travelSearch';
 import { FareWatch, canWatch, hasDropped, listWatches, stopWatching, watchQuery, watchTrip } from '../engine/fareWatch';
 import { SupportedCurrency, formatCurrencyAmount, toUSD } from '../engine/currency';
 import { VendorService } from '../engine/types';
+
+/** Moves a return day with the outbound, so the trip keeps its length. */
+function shiftDay(day: string, to: string, from: string): string {
+  const d = new Date(`${day}T12:00:00`);
+  d.setDate(d.getDate() + Math.round((Date.parse(to) - Date.parse(from)) / 864e5));
+  return d.toISOString().slice(0, 10);
+}
 
 const ghs = (amount: number, currency: SupportedCurrency) => formatCurrencyAmount(toUSD(amount, 'GHS') ?? 0, currency);
 
@@ -101,7 +108,7 @@ export const TripPanel: React.FC<{
                 <li key={d.date}>
                   <button
                     type="button"
-                    onClick={() => onSearch(`${trip.from.name} to ${trip.to.name} ${d.date}${trip.passengers > 1 ? ` ${trip.passengers} adults` : ''}`)}
+                    onClick={() => onSearch(tripQuery({ ...trip, mode: trip.mode || 'flight', date: d.date, returnDate: trip.returnDate && trip.date && trip.date.length === 10 ? shiftDay(trip.returnDate, d.date, trip.date) : trip.returnDate }))}
                     className={`w-full text-left rounded border px-2 py-1 ${current ? 'border-ink' : 'b-rule'}`}
                     aria-current={current ? 'date' : undefined}
                   >

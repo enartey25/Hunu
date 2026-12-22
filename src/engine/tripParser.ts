@@ -105,9 +105,11 @@ export function parseTrip(query: string, home: { latitude: number; longitude: nu
     .filter(Boolean);
   if (words.length === 0) return undefined;
 
+  // Every city with an airport counts only when a flight was asked for (see travelPlaces.ts).
+  const anywhere = words.some((w) => w === 'flight' || w === 'flights');
   const places: { at: number; length: number; place: TravelPlace }[] = [];
   for (let i = 0; i < words.length; i++) {
-    const hit = placeAt(words, i);
+    const hit = placeAt(words, i, anywhere);
     if (hit) {
       places.push({ at: i, ...hit });
       i += hit.length - 1;
@@ -157,6 +159,23 @@ export function parseTrip(query: string, home: { latitude: number; longitude: nu
   };
 }
 
+/**
+ * The search that asks for exactly this trip, for the travel form and the date strip:
+ * "flight ACC to HAN 2026-12-24 2026-12-31 2 adults", "bus Accra to Kumasi 2026-11-20",
+ * "car hire Kumasi 2026-12-12 2026-12-15". Flights use airport codes, so any city works.
+ */
+export function tripQuery(t: Pick<Trip, 'from' | 'to' | 'mode' | 'date' | 'returnDate' | 'passengers' | 'withDriver'>): string {
+  const dates = [t.date, t.returnDate].filter(Boolean).join(' ');
+  const pax = t.passengers > 1 ? `${t.passengers} adults` : '';
+  const parts =
+    t.mode === 'car'
+      ? ['car hire', t.withDriver ? 'with driver' : '', t.to.iata || t.to.name, dates]
+      : t.mode === 'bus'
+      ? ['bus', t.from.name, 'to', t.to.name, dates, pax]
+      : ['flight', t.from.iata || t.from.name, 'to', t.to.iata || t.to.name, dates, pax];
+  return parts.filter(Boolean).join(' ');
+}
+
 /** "Accra → Kumasi", or "Car hire in Kumasi", for headings and alerts. */
 export function routeLabel(trip: Pick<Trip, 'from' | 'to'> & { mode?: Trip['mode'] }): string {
   if (trip.mode === 'car') return `Car hire in ${trip.to.name}`;
@@ -177,9 +196,10 @@ export function parseRental(query: string, home: { latitude: number; longitude: 
   const spread = text.replace(/\b(\d{1,2})\s*-\s*(\d{1,2})\s+([a-z]{3,})/, '$1 $3 $2 $3');
   const words = spread.split(' ').filter(Boolean);
   let place: TravelPlace | undefined;
-  for (let i = 0; i < words.length && !place; i++) place = placeAt(words, i)?.place;
+  // Car hire is said in so many words, so any city with an airport may be named (once loaded).
+  for (let i = 0; i < words.length && !place; i++) place = placeAt(words, i, true)?.place;
   // A bus or a flight between two places is not car hire, even with "hire" in it.
-  const placeCount = words.reduce((n, _, i) => n + (placeAt(words, i) ? 1 : 0), 0);
+  const placeCount = words.reduce((n, _, i) => n + (placeAt(words, i, true) ? 1 : 0), 0);
   if (placeCount > 1 && !/\b(car|self drive|self-drive)\b/.test(text)) return undefined;
   const at = place || nearestPlace(home.latitude, home.longitude);
   const dates = findDates(words, today).filter((d) => d.value.length === 10);

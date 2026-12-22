@@ -45,9 +45,12 @@ Everything runs in the extension; there is no server. The engine lives in `src/e
      | [CompuGhana](https://compughana.com), [Telefonika](https://telefonika.com), [Starlite](https://starlite.com.gh) | buyer is in Ghana | Shopify predictive search | GHS |
      | [AliExpress](https://www.aliexpress.com) | always | item JSON in the search page | buyer's currency |
      | [Amazon](https://www.amazon.com) | always | search result cards | buyer's currency |
+     | [Decathlon Ghana](https://www.decathlon.com.gh), [Supply Master](https://supplymaster.store), [Electroland Ghana](https://electrolandgh.com), [Nallem Clothing](https://nallemstore.com) | buyer is in Ghana, and the search is about what they sell | Shopify, WooCommerce | GHS |
+     | Europe: Amazon UK and France, John Lewis, Scan, LDLC, Thomann, IKEA UK, ASOS, Zalando UK | always (Amazon) or by topic (`storeTopics.ts`) | results page or search service (`worldStores.ts`) | GBP / EUR |
+     | Asia and the Gulf: Amazon India, UAE and Singapore, noon, DHgate, Rakuten Japan, Daraz Pakistan and Bangladesh | always | results page or search service (`worldStores.ts`) | INR / AED / SGD / USD / JPY / PKR / BDT |
      | [Arduino Store](https://store-usa.arduino.cc), [Pimoroni](https://shop.pimoroni.com), [The Pi Hut](https://thepihut.com), [Adafruit](https://www.adafruit.com) | electronics and lab parts | Shopify predictive search; Adafruit microdata | USD / GBP |
 
-     The results header links to each store's own results page for the query. eBay, DigiKey, Mouser, Newegg, LCSC, Melcom and Walmart refuse automated requests and are not sources. Adding another Shopify store is one line in `STORE_SOURCES`.
+     The results header links to each store's own results page for the query. eBay, DigiKey, Mouser, Newegg, LCSC, Melcom and Walmart refuse automated requests and are not sources. The others found to refuse, and when each was checked, are listed at the top of `storeSources.ts`. Adding another Shopify store is one line in `STORE_SOURCES`.
    - **Similar items**: when a long search (typically a product page's title) finds fewer than four matching listings, the stores are asked again with a shorter form of it, first its leading words and then its plain product words. What that finds is shown as a similar item, and the results header says which shorter search was used.
    - **Open web** (`liveWebScraper.ts`): used only when the stores cannot answer (a service, or fewer than four store listings). Up to two Bing searches fused by reciprocal rank; encyclopedias, forums and tutorials are dropped, and the best pages are read for the offer they publish (schema.org JSON-LD, then Open Graph).
    - **Local stores** (`liveLocalSearcher.ts`): OpenStreetMap, asked for the kinds of store that stock the product within 25 km of the buyer.
@@ -64,6 +67,12 @@ Everything runs in the extension; there is no server. The engine lives in `src/e
 ### Exchange rates
 
 Prices are converted with the day's rates from [open.er-api.com](https://open.er-api.com/v6/latest/USD) (free, no key, updated daily). They are fetched at most twice a day and kept in extension storage, so the popup, side panel and page script agree. If the rates cannot be fetched, the last stored ones are used, then the reference rates in `currency.ts`.
+
+### Comparing a store's price
+
+The buyer enters a product and the price on the tag (`StorePriceForm.tsx`; the store's name is optional). Hunu searches for it and puts that price side by side with the cheapest offers at home and abroad (`faceOff.ts`, `PriceFaceOff.tsx`). Only offers for the same model, storage size and variant take part. When a store does not state delivery, the difference is shown before delivery and says so. An offer from a low-trust seller, or at half the buyer's price or less, is marked "Check first" and never called the best deal. A name with no model number ("desk lamp") gets similar items and no recommendation.
+
+Stores that refuse a request (Jiji's Cloudflare check, for one) are listed under the results with a link to their own results page. Hunu does not try to get past such checks.
 
 ### Discounts
 

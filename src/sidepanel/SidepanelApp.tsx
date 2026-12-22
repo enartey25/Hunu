@@ -20,6 +20,9 @@ import { ExtractedPageDeal } from '../content/pageDealExtractor';
 import { readPageDeal } from '../content/readPageDeal';
 import { getSimilarProductRecommendations } from '../engine/similarRecommendations';
 import { PageDealBand, PageVerdictBand, SearchStatus, FootBand, NoResults, ViewSwitch, ResultsView } from '../components/Shell';
+import { StorePriceForm } from '../components/StorePriceForm';
+import { PriceFaceOff } from '../components/PriceFaceOff';
+import { buildFaceOff } from '../engine/faceOff';
 import { DealMap } from '../components/map/DealMap';
 import { TripPanel, WatchedTrips } from '../components/TripPanel';
 import { PinShopModal } from '../components/PinShopModal';
@@ -171,6 +174,8 @@ export const SidepanelApp: React.FC = () => {
   const comparedVendors = results.filter((r) => comparedIds.includes(r.vendor.id));
   // Once the page's offer has been ranked: how it stands, and what beats it.
   const pageVerdict = judgePageDeal(results, filters.sortBy || 'value_score', judged.id, judged.subject);
+  // A price the buyer brought from a store is answered with a side-by-side comparison.
+  const faceOff = judged.subject === 'quote' ? buildFaceOff(results, judged.id) : undefined;
   const queryRecommendations = getSimilarProductRecommendations(
     filters.query,
     filters.category !== 'All' ? filters.category : undefined
@@ -212,7 +217,7 @@ export const SidepanelApp: React.FC = () => {
     if (quote.quotedProduct) {
       setJudged({ id: quote.id, subject: 'quote' });
       setFilters((prev) => ({ ...prev, query: quote.quotedProduct }));
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0 });
     }
   };
 
@@ -258,7 +263,7 @@ export const SidepanelApp: React.FC = () => {
             currency={currency}
             onCurrencyChange={setCurrency}
           />
-          <FilterToolbar filters={filters} onChange={setFilters} resultCount={results.length} />
+          <FilterToolbar filters={filters} onChange={setFilters} resultCount={results.length} home={profile.location} trip={trip} />
         </div>
       </div>
 
@@ -267,7 +272,22 @@ export const SidepanelApp: React.FC = () => {
           <PageDealBand deal={activePageDeal} onRank={handleCompareCurrentPageDeal} />
         )}
 
-        {pageVerdict && filters.query?.trim() && (
+        {!filters.query?.trim() && (
+          <section className="band p-3">
+            <h2 className="font-semibold text-[15px] leading-tight mb-2">Found it in a store? Compare the price</h2>
+            <StorePriceForm
+              home={profile.location}
+              currency={currency}
+              category={filters.category && filters.category !== 'All' ? (filters.category as ServiceCategory) : undefined}
+              onCompare={handleSaveCustomQuote}
+              onMoreDetail={() => openQuoteCheck()}
+            />
+          </section>
+        )}
+        {faceOff && filters.query?.trim() && (
+          <PriceFaceOff faceOff={faceOff} searching={isSearchingWeb} currency={currency} onCheckAnother={() => openQuoteCheck()} searchFailed={sources.some((s) => s.source === 'web' && !s.ok)} />
+        )}
+        {pageVerdict && !faceOff && filters.query?.trim() && (
           <PageVerdictBand verdict={pageVerdict} searching={isSearchingWeb} currency={currency} />
         )}
         {trip && filters.query?.trim() && (

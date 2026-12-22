@@ -1,12 +1,18 @@
 import React, { useState } from 'react';
 import { SearchFilterOptions, ServiceCategory } from '../engine/types';
 import { ALL_SERVICE_CATEGORIES } from '../engine/vendorDatabase';
-import { Search, X, SlidersHorizontal } from 'lucide-react';
+import { Search, X, SlidersHorizontal, ShoppingBag, Plane } from 'lucide-react';
+import { TravelForm } from './TravelForm';
+import type { Trip } from '../engine/tripParser';
 
 interface FilterToolbarProps {
   filters: SearchFilterOptions;
   onChange: (updated: SearchFilterOptions) => void;
   resultCount: number;
+  /** Where the buyer is: the travel form starts from the nearest city. */
+  home?: { latitude: number; longitude: number };
+  /** The trip the current search was read as, if any. */
+  trip?: Trip;
 }
 
 const SORTS: { value: NonNullable<SearchFilterOptions['sortBy']>; label: string }[] = [
@@ -23,8 +29,10 @@ const AUDIENCES: { value: NonNullable<SearchFilterOptions['targetAudience']>; la
   { value: 'supply_chain', label: 'Freight' }
 ];
 
-export const FilterToolbar: React.FC<FilterToolbarProps> = ({ filters, onChange, resultCount }) => {
+export const FilterToolbar: React.FC<FilterToolbarProps> = ({ filters, onChange, resultCount, home, trip }) => {
   const [open, setOpen] = useState(false);
+  // Products: one search box. Travel: a form for flights, buses and car hire.
+  const [section, setSection] = useState<'products' | 'travel'>(trip ? 'travel' : 'products');
   const currentAudience = filters.targetAudience || 'all';
   const currentSort = filters.sortBy || 'value_score';
 
@@ -46,6 +54,20 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({ filters, onChange,
 
   return (
     <div className="mt-2.5">
+      <div className="seg mb-2.5 lg:max-w-[460px]" role="group" aria-label="Search for">
+        <button type="button" aria-pressed={section === 'products'} onClick={() => setSection('products')}>
+          <ShoppingBag aria-hidden />
+          Products
+        </button>
+        <button type="button" aria-pressed={section === 'travel'} onClick={() => setSection('travel')}>
+          <Plane aria-hidden />
+          Travel
+        </button>
+      </div>
+
+      {section === 'travel' ? (
+        <TravelForm key={trip ? `${trip.mode}-${trip.from.name}-${trip.to.name}` : 'new'} home={home} current={trip} onSearch={(q) => onChange({ ...filters, query: q })} />
+      ) : (
       <div className="relative">
         <Search className="w-[18px] h-[18px] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
@@ -66,6 +88,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({ filters, onChange,
           </button>
         )}
       </div>
+      )}
 
       <div className="flex items-center gap-1.5 mt-2.5">
         <div className="flex gap-1.5 overflow-x-auto" role="tablist" aria-label="Rank deals by">

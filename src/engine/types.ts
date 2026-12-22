@@ -142,6 +142,10 @@ export interface VendorService {
   // --- Delivery and trust, as the seller or its platform published them. ---
   /** What the seller itself states delivery costs to the buyer: on its page or at its checkout. */
   delivery?: SellerDelivery;
+  /** The part of the world the store sells from; 'home' is the buyer's own country. */
+  storeRegion?: import('./storeTopics').StoreRegion;
+  /** The country the store is based in. */
+  storeCountry?: string;
   /** What the platform publishes about the seller (a Jiji advertiser, a marketplace shop). */
   seller?: SellerInfo;
 

@@ -1,7 +1,8 @@
 /**
  * What each store offers a buyer when something goes wrong: the kind of store it is,
  * its returns window, and any buyer protection. Read from each store's own policy pages
- * on 2026-11-16, unless the note says otherwise.
+ * on 2026-11-16, unless the note says otherwise. Stores added on 2026-12-22 state only
+ * what kind of store they are, so none is credited with a returns policy nobody checked.
  */
 
 export type StoreKind = 'retailer' | 'marketplace' | 'classifieds';
@@ -25,6 +26,9 @@ export interface StoreRecord {
 }
 
 const JIJI_ADVICE = 'Meet somewhere public, check the item, and pay only once you have it. Never pay in advance, not even for delivery.';
+
+/** For stores whose policy pages have not been read: only what kind of store it is is stated. */
+const NOT_READ = 'Hunu has not read this store’s returns policy. Check it before you pay';
 
 const STORES: { domains: string[]; record: StoreRecord }[] = [
   {
@@ -103,13 +107,163 @@ const STORES: { domains: string[]; record: StoreRecord }[] = [
     }
   },
   {
-    domains: ['amazon.com'],
+    domains: ['amazon.com', 'amazon.co.uk', 'amazon.fr', 'amazon.in', 'amazon.ae', 'amazon.sg'],
     record: {
       name: 'Amazon',
       kind: 'marketplace',
       buyerProtection: true,
       summary: 'Marketplace with the A-to-z Guarantee for orders from other sellers',
       sourceUrl: 'https://www.amazon.com/gp/help/customer/display.html?nodeId=GQ37ZCNECJKTFYQV'
+    }
+  },
+  {
+    domains: ['decathlon.com.gh'],
+    record: {
+      name: 'Decathlon Ghana',
+      kind: 'retailer',
+      summary: 'Sports retailer in Ghana',
+      sourceUrl: 'https://www.decathlon.com.gh',
+      sourceNote: NOT_READ
+    }
+  },
+  {
+    domains: ['electrolandgh.com'],
+    record: {
+      name: 'Electroland Ghana',
+      kind: 'retailer',
+      summary: 'Electronics and appliance retailer in Ghana',
+      sourceUrl: 'https://electrolandgh.com',
+      sourceNote: NOT_READ
+    }
+  },
+  {
+    domains: ['nallemstore.com'],
+    record: {
+      name: 'Nallem Clothing',
+      kind: 'retailer',
+      summary: 'Clothing retailer in Ghana',
+      sourceUrl: 'https://nallemstore.com',
+      sourceNote: NOT_READ
+    }
+  },
+  {
+    domains: ['supplymaster.store'],
+    record: {
+      name: 'Supply Master',
+      kind: 'retailer',
+      summary: 'Tools and appliance retailer in Ghana',
+      sourceUrl: 'https://supplymaster.store',
+      sourceNote: NOT_READ
+    }
+  },
+  {
+    domains: ['johnlewis.com'],
+    record: {
+      name: 'John Lewis',
+      kind: 'retailer',
+      summary: 'Department store in the United Kingdom',
+      sourceUrl: 'https://www.johnlewis.com',
+      sourceNote: NOT_READ
+    }
+  },
+  {
+    domains: ['scan.co.uk'],
+    record: {
+      name: 'Scan',
+      kind: 'retailer',
+      summary: 'Computer retailer in the United Kingdom',
+      sourceUrl: 'https://www.scan.co.uk',
+      sourceNote: NOT_READ
+    }
+  },
+  {
+    domains: ['ldlc.com'],
+    record: {
+      name: 'LDLC',
+      kind: 'retailer',
+      summary: 'Computer and electronics retailer in France',
+      sourceUrl: 'https://www.ldlc.com',
+      sourceNote: NOT_READ
+    }
+  },
+  {
+    domains: ['thomann.de'],
+    record: {
+      name: 'Thomann',
+      kind: 'retailer',
+      summary: 'Music and audio retailer in Germany',
+      sourceUrl: 'https://www.thomann.de',
+      sourceNote: NOT_READ
+    }
+  },
+  {
+    domains: ['ikea.com'],
+    record: {
+      name: 'IKEA',
+      kind: 'retailer',
+      summary: 'Furniture retailer',
+      sourceUrl: 'https://www.ikea.com',
+      sourceNote: NOT_READ
+    }
+  },
+  {
+    domains: ['asos.com'],
+    record: {
+      name: 'ASOS',
+      kind: 'retailer',
+      summary: 'Fashion retailer in the United Kingdom',
+      sourceUrl: 'https://www.asos.com',
+      sourceNote: NOT_READ
+    }
+  },
+  {
+    domains: ['zalando.co.uk'],
+    record: {
+      name: 'Zalando',
+      kind: 'retailer',
+      summary: 'Fashion retailer based in Germany',
+      sourceUrl: 'https://www.zalando.co.uk',
+      sourceNote: NOT_READ
+    }
+  },
+  {
+    domains: ['dhgate.com'],
+    record: {
+      name: 'DHgate',
+      kind: 'marketplace',
+      summary: 'Marketplace of sellers in China: check the seller before you pay',
+      sourceUrl: 'https://www.dhgate.com',
+      sourceNote: NOT_READ
+    }
+  },
+  {
+    domains: ['rakuten.co.jp'],
+    record: {
+      name: 'Rakuten',
+      kind: 'marketplace',
+      summary: 'Marketplace of shops in Japan',
+      sourceUrl: 'https://www.rakuten.co.jp',
+      sourceNote: NOT_READ
+    }
+  },
+  {
+    domains: ['noon.com'],
+    record: {
+      name: 'noon',
+      kind: 'marketplace',
+      summary: 'Marketplace in the United Arab Emirates',
+      sourceUrl: 'https://www.noon.com',
+      sourceNote: NOT_READ
+    }
+  },
+  {
+    domains: ['daraz.pk', 'daraz.com.bd'],
+    record: {
+      name: 'Daraz',
+      kind: 'marketplace',
+      summary: 'Marketplace in South Asia',
+      sourceUrl: 'https://www.daraz.pk',
+      sourceNote: NOT_READ
     }
   }
 ];

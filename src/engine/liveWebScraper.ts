@@ -309,7 +309,10 @@ function listingToVendor(
     features.push(`Was ${l.listPrice.raw}, now ${l.price.raw} (${l.discountPercent}% off)`);
   }
   if (domestic) features.push(`Trades in ${userLocation.country}`);
-  else features.push(`Check that it ships to ${userLocation.country || 'you'}`);
+  else {
+    if (l.country) features.push(`Store based in ${l.country}`);
+    features.push(`Check that it ships to ${userLocation.country || 'you'}`);
+  }
 
   const title = l.title.length > 72 ? l.title.slice(0, 70).replace(/\s+\S*$/, '') + '…' : l.title;
 
@@ -354,6 +357,8 @@ function listingToVendor(
     listPriceUSD: l.discountPercent ? l.listPrice?.amountUSD : undefined,
     discountPercent: l.discountPercent,
     seller: l.seller,
+    storeRegion: l.region,
+    storeCountry: l.country,
     delivery: l.delivery,
     car: l.car,
     // A similar item would otherwise be dropped for not matching every word of a long search.
@@ -381,7 +386,8 @@ export function pickStoreListings(listings: StoreListing[], queryTokens: string[
   );
   const scored = matching
     .map((x, i) => ({ ...x, l: addOn[i] ? { ...x.l, accessory: true } : x.l, addOn: addOn[i] }))
-    .sort((a, b) => Number(a.addOn) - Number(b.addOn) || b.overlap - a.overlap || a.l.rank - b.l.rank);
+    // Among equally good matches, one with a price beats one without: it can be compared.
+    .sort((a, b) => Number(a.addOn) - Number(b.addOn) || b.overlap - a.overlap || Number(!a.l.price) - Number(!b.l.price) || a.l.rank - b.l.rank);
 
   const perStore = new Map<string, number>();
   const seen = new Set<string>();
@@ -396,7 +402,23 @@ export function pickStoreListings(listings: StoreListing[], queryTokens: string[
     perStore.set(l.store, n + 1);
     picked.push(l);
   }
-  return picked.slice(0, maxResults);
+  if (picked.length <= maxResults) return picked;
+
+  // Too many: every store's best listing goes in before any store's second, and the
+  // buyer's own country comes first in each round, so no store or region crowds out another.
+  const round = new Map<StoreListing, number>();
+  const taken = new Map<string, number>();
+  for (const l of picked) {
+    const n = taken.get(l.store) || 0;
+    taken.set(l.store, n + 1);
+    round.set(l, n + (l.accessory ? PER_STORE : 0));
+  }
+  const kept = new Set(
+    [...picked]
+      .sort((a, b) => round.get(a)! - round.get(b)! || Number(a.region !== 'home') - Number(b.region !== 'home'))
+      .slice(0, maxResults)
+  );
+  return picked.filter((l) => kept.has(l));
 }
 
 /** Words that describe the listing rather than the product. */
@@ -455,7 +477,7 @@ export async function scrapeLiveWebDeals(
   if (parsed.tokens.length === 0) return [];
   const category: ServiceCategory =
     parsed.category && parsed.categoryConfidence >= 0.6 ? parsed.category : 'General Products & Retail';
-  const maxResults = options.maxResults ?? 18;
+  const maxResults = options.maxResults ?? 40;
 
   try {
     let fromStores: StoreListing[] = [];

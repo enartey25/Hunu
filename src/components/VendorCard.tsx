@@ -134,7 +134,7 @@ export const VendorCard: React.FC<VendorCardProps> = ({
   // The delivered total is one figure only when delivery is known exactly.
   const trip = vendor.trip;
   const priceText = trip && !isPriceStated
-    ? trip.mode === 'car' ? 'Compare on site' : 'Fare not published'
+    ? trip.mode === 'car' ? 'Compare on site' : trip.operator === 'Aviasales' ? 'Live prices' : 'Fare not published'
     : trip?.priceKind === 'from' && trip.mode !== 'car'
     ? `from ${deliveredText(result, currency)}`
     : isPriceStated
@@ -151,7 +151,7 @@ export const VendorCard: React.FC<VendorCardProps> = ({
         : trip.perDay
         ? trip.days ? `advertised per day, ${trip.days} day${trip.days > 1 ? 's' : ''}` : 'advertised per day'
         : 'advertised, ask if per day'
-      : { seen: `seen ${trip.checkedOn || 'recently'}`, published: 'published fare', from: 'lowest advertised', unknown: 'check with them' }[trip.priceKind] +
+      : { seen: `seen ${trip.checkedOn || 'recently'}`, published: 'published fare', from: 'lowest advertised', unknown: trip.operator === 'Aviasales' ? 'for your exact days' : 'check with them' }[trip.priceKind] +
         (trip.passengers > 1 && isPriceStated ? `, ${trip.passengers} people` : '')
     : isPriceStated
     ? deliveryNote(result, currency)

@@ -1,12 +1,15 @@
 import React from 'react';
 import { ExtractedPageDeal } from '../content/pageDealExtractor';
 import { StoreReport } from '../engine/storeSources';
+import { REGION_LABEL, StoreRegion } from '../engine/storeTopics';
 import { PageVerdict, CRITERION_LABEL } from '../engine/pageDeal';
 import { SupportedCurrency } from '../engine/currency';
 import { deliveredText } from '../engine/deliveryText';
 import { TrustBadge } from './TrustBadge';
 import { affiliateDisclosure, withAffiliate } from '../engine/affiliate';
 import { ArrowRight, Loader2, Globe, Tag, PanelRightOpen, SearchX, BookOpen, TriangleAlert, Users, List, Map as MapIcon, EyeOff } from 'lucide-react';
+
+const REGION_ORDER: StoreRegion[] = ['home', 'europe', 'asia', 'americas', 'africa'];
 
 /** The offer Hunu detected on the page the user is looking at. */
 export const PageDealBand: React.FC<{ deal: ExtractedPageDeal; onRank: () => void }> = ({
@@ -171,16 +174,42 @@ export const SearchStatus: React.FC<{
   );
   const answered = stores.filter((s) => s.ok && s.count > 0);
   const storesNote = answered.length > 0 && query?.trim() && (
-    <p className="text-[13px] px-1 leading-relaxed">
-      <span>Checked: </span>
-      {answered.map((s, i) => (
-        <React.Fragment key={s.id}>
-          {i > 0 && ' · '}
-          <a href={s.searchUrl} target="_blank" rel="noreferrer" className="underline">
-            {s.name}
-          </a>
-        </React.Fragment>
-      ))}
+    <div className="text-[13px] px-1 leading-relaxed" aria-label="Stores checked">
+      {REGION_ORDER.map((region) => {
+        const here = answered.filter((s) => (s.region ?? 'home') === region);
+        if (here.length === 0) return null;
+        return (
+          <p key={region}>
+            <span className="font-semibold">{REGION_LABEL[region]}: </span>
+            {here.map((s, i) => (
+              <React.Fragment key={s.id}>
+                {i > 0 && ' · '}
+                <a href={s.searchUrl} target="_blank" rel="noreferrer" className="underline">
+                  {s.name}
+                </a>
+              </React.Fragment>
+            ))}
+          </p>
+        );
+      })}
+    </div>
+  );
+  // Some stores refuse Hunu's requests. Their own results are one tap away, so say so and link them.
+  const unread = stores.filter((s) => !s.ok).sort((a, b) => REGION_ORDER.indexOf(a.region ?? 'home') - REGION_ORDER.indexOf(b.region ?? 'home'));
+  const unreadNote = unread.length > 0 && query?.trim() && (
+    <p className="flex items-start gap-2 text-[13px] px-1" role="status">
+      <TriangleAlert className="w-4 h-4 shrink-0 mt-0.5" />
+      <span>
+        Hunu could not read prices from these stores. Look there yourself:{' '}
+        {unread.map((s, i) => (
+          <React.Fragment key={s.id}>
+            {i > 0 && ' · '}
+            <a href={s.searchUrl} target="_blank" rel="noreferrer" className="underline">
+              {s.name}
+            </a>
+          </React.Fragment>
+        ))}
+      </span>
     </p>
   );
   const issueNote = liveIssue && query?.trim() && (
@@ -217,6 +246,7 @@ export const SearchStatus: React.FC<{
           </span>
         </p>
         {storesNote}
+        {unreadNote}
         {accessoryNote}
         {affiliateDisclosure() && <p className="t-mute text-xs px-1">{affiliateDisclosure()}</p>}
         {sharedNote}
@@ -234,8 +264,9 @@ export const SearchStatus: React.FC<{
       </p>
     );
   }
-  return issueNote || catalogueNote || sharedNote ? (
+  return issueNote || catalogueNote || sharedNote || unreadNote ? (
     <>
+      {unreadNote}
       {sharedNote}
       {issueNote}
       {catalogueNote}
@@ -275,8 +306,8 @@ export const FootBand: React.FC<{
     <button onClick={onOpenBom} className="btn btn-clear" title="Price a list of parts with shipping">
       Parts list
     </button>
-    <button onClick={onAddQuote} className="btn btn-clear" title="Check a price a seller quoted you against the online offers">
-      Check a quote
+    <button onClick={onAddQuote} className="btn btn-clear" title="Put a price you saw in a store side by side with the best offers">
+      Compare a price
     </button>
     {onOpenSidepanel && (
       <button

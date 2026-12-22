@@ -116,7 +116,7 @@ export const AddCustomQuoteModal: React.FC<AddCustomQuoteModalProps> = ({
       location
     });
     if (!quote) {
-      setError('Enter the product, the seller and a price above zero.');
+      setError('Enter the product and a price above zero.');
       return;
     }
     onSaveQuote(quote);
@@ -191,11 +191,11 @@ export const AddCustomQuoteModal: React.FC<AddCustomQuoteModalProps> = ({
 
   const sellerField = (
     <label className="col-span-full">
-      <span className="label">Seller name</span>
+      <span className="label">{mode === 'product' && !share ? 'Store or seller (optional)' : 'Store or seller'}</span>
       <input
         type="text"
-        required
-        placeholder="The shop or supplier that quoted you"
+        required={mode === 'service' || share}
+        placeholder={mode === 'product' ? 'e.g. Melcom, or the shop at Circle' : 'The supplier that quoted you'}
         value={name}
         onChange={(e) => setName(e.target.value)}
         className="field"
@@ -205,10 +205,10 @@ export const AddCustomQuoteModal: React.FC<AddCustomQuoteModalProps> = ({
 
   return (
     <Dialog
-      title="Check a quote"
+      title="Compare a store price"
       subtitle={
         mode === 'product'
-          ? 'Hunu sizes it up against the offers it finds online'
+          ? 'See it side by side with the best offers Hunu finds'
           : 'Hunu scores it and ranks it with the other deals'
       }
       icon={<FileText />}
@@ -221,7 +221,7 @@ export const AddCustomQuoteModal: React.FC<AddCustomQuoteModalProps> = ({
           </button>
           <button type="submit" className="btn btn-ink">
             <Plus />
-            {mode === 'product' ? 'Check this price' : 'Add and rank'}
+            {mode === 'product' ? 'Compare this price' : 'Add and rank'}
           </button>
         </>
       }
@@ -260,7 +260,7 @@ export const AddCustomQuoteModal: React.FC<AddCustomQuoteModalProps> = ({
           </label>
 
           <label>
-            <span className="label">Price they quoted</span>
+            <span className="label">Price at the store</span>
             <input
               type="number"
               required

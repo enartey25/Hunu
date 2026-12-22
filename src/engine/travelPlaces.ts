@@ -133,15 +133,77 @@ const BY_IATA = new Map(TRAVEL_PLACES.filter((p) => p.iata).map((p) => [p.iata!.
 // Airports that belong to a city searched under its city code.
 const AIRPORTS: Record<string, string> = { lhr: 'lon', lgw: 'lon', stn: 'lon', cdg: 'par', ory: 'par', jfk: 'nyc', ewr: 'nyc', iad: 'was', yyz: 'yto', fco: 'rom', mxp: 'mil', pvg: 'sha', pek: 'bjs' };
 
-/** The place named by `words` starting at `at`, and how many words it took. */
-export function placeAt(words: string[], at: number): { place: TravelPlace; length: number } | undefined {
+/**
+ * Every city with an airport, from Travelpayouts' data (scripts/fetch-world-places.mjs).
+ * Loaded on demand: it is only consulted for a search that says "flight", so a product
+ * search naming a town ("paris perfume") is never read as a trip to it.
+ */
+interface WorldIndex {
+  byCode: Map<string, TravelPlace>;
+  byWords: { words: string[]; place: TravelPlace }[];
+  all: TravelPlace[];
+}
+let world: WorldIndex | undefined;
+let worldLoading: Promise<WorldIndex> | undefined;
+
+const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9\s]/g, ' ').trim();
+
+export function loadWorldPlaces(): Promise<WorldIndex> {
+  if (world) return Promise.resolve(world);
+  worldLoading ??= import('./worldPlaces.json').then((mod) => {
+    const data = ((mod as any).default || mod) as { countries: Record<string, string>; cities: [string, string, string, number, number][] };
+    const all: TravelPlace[] = data.cities.map(([code, name, cc, latitude, longitude]) => {
+      const known = BY_IATA.get(code.toLowerCase());
+      return known || { name, iata: code, country: data.countries[cc] || cc, latitude, longitude, ...(cc === 'GH' ? { ghana: true } : {}) };
+    });
+    world = {
+      all,
+      byCode: new Map(all.map((p) => [p.iata!.toLowerCase(), p])),
+      byWords: all.map((place) => ({ words: fold(place.name).split(/\s+/), place })).sort((a, b) => b.words.length - a.words.length)
+    };
+    return world;
+  });
+  return worldLoading;
+}
+
+/** Places whose name or code starts with what was typed, for the travel form's pickers. */
+export function suggestPlaces(typed: string, limit = 8, ghanaOnly = false): TravelPlace[] {
+  const q = fold(typed);
+  if (!q) return [];
+  const pool = ghanaOnly ? TRAVEL_PLACES.filter((p) => p.ghana) : world?.all || TRAVEL_PLACES;
+  const score = (p: TravelPlace) => {
+    const name = fold(p.name);
+    if (p.iata?.toLowerCase() === q) return 0;
+    if (name === q) return 1;
+    if (name.startsWith(q)) return 2;
+    if ((p.aliases || []).some((a) => fold(a).startsWith(q))) return 3;
+    if (name.split(' ').some((w) => w.startsWith(q))) return 4;
+    return 9;
+  };
+  // Hunu's own list first: they are the places people here fly to most.
+  const listed = new Set(TRAVEL_PLACES);
+  return pool
+    .map((p) => ({ p, s: score(p) + (listed.has(p) ? 0 : 0.5) }))
+    .filter((x) => x.s < 9)
+    .sort((a, b) => a.s - b.s || a.p.name.localeCompare(b.p.name))
+    .slice(0, limit)
+    .map((x) => x.p);
+}
+
+/** The place named by `words` starting at `at`, and how many words it took. `anywhere` adds every city with an airport, once loaded. */
+export function placeAt(words: string[], at: number, anywhere = false): { place: TravelPlace; length: number } | undefined {
   for (const entry of BY_WORDS) {
     if (entry.words.every((w, j) => words[at + j] === w)) return { place: entry.place, length: entry.words.length };
   }
   const code = words[at];
   if (code && code.length === 3) {
-    const place = BY_IATA.get(AIRPORTS[code] || code);
+    const place = BY_IATA.get(AIRPORTS[code] || code) || (anywhere ? world?.byCode.get(code) : undefined);
     if (place) return { place, length: 1 };
+  }
+  if (anywhere && world) {
+    for (const entry of world.byWords) {
+      if (entry.words.every((w, j) => words[at + j] === w)) return { place: entry.place, length: entry.words.length };
+    }
   }
   return undefined;
 }
